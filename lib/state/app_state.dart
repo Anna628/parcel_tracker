@@ -1,22 +1,34 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/parcel.dart';
 import '../models/user.dart';
 import '../services/api_stubs.dart';
+import '../services/auth_repository.dart';
+import '../services/monitoring.dart';
 
 enum AppLanguage { en, uk }
 
 class AppState extends ChangeNotifier {
-  AppState({AuthApi? auth, ParcelsApi? parcels, PhoneApi? phone})
-      : auth = auth ?? AuthApi(),
-        parcelsApi = parcels ?? ParcelsApi(),
+  AppState({required this.auth, ParcelsApi? parcels, PhoneApi? phone})
+      : parcelsApi = parcels ?? ParcelsApi(),
         phoneApi = phone ?? PhoneApi();
 
-  final AuthApi auth;
+  final AuthRepository auth;
   final ParcelsApi parcelsApi;
   final PhoneApi phoneApi;
 
-  AppUser? user;
+  static const _rememberKey = 'remember_me';
+
+  /// false, доки не відомо, чи є збережений сеанс (показуємо заставку).
+  bool authReady = false;
+  AppUser? _authUser;
+  String? _phone; // TODO(backend): номер зберігатиметься у Firestore.
+  StreamSubscription<AppUser?>? _authSub;
+
+  AppUser? get user => _authUser?.copyWith(phone: _phone);
   List<Parcel> parcels = [];
   bool parcelsLoading = false;
 
@@ -25,34 +37,77 @@ class AppState extends ChangeNotifier {
   bool statusNotifications = true;
 
   // ---- Auth ----
-  Future<void> login(String email, String password) async {
-    user = await auth.login(email, password);
-    notifyListeners();
-    await loadParcels();
+
+  /// Відновлює сеанс і далі стежить за входом/виходом через Firebase Auth.
+  Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    // Без «Запам'ятати мене» сеанс живе лише до закриття застосунку.
+    if (auth.currentUser != null && !(prefs.getBool(_rememberKey) ?? true)) {
+      await auth.signOut();
+    }
+    _authSub = auth.userChanges.listen(_onUser);
   }
 
-  Future<void> register(String name, String email, String password) async {
-    user = await auth.register(name, email, password);
+  void _onUser(AppUser? next) {
+    final wasSignedIn = _authUser != null;
+    _authUser = next;
+    authReady = true;
+    Analytics.setUser(next?.uid);
+    CrashReporter.setUser(next?.uid);
+    if (next == null) {
+      parcels = [];
+      _phone = null;
+    } else if (!wasSignedIn) {
+      _phone ??= '+380 67 123 45 67';
+      loadParcels();
+    }
     notifyListeners();
-    await loadParcels();
+  }
+
+  Future<void> _remember(bool value) async =>
+      (await SharedPreferences.getInstance()).setBool(_rememberKey, value);
+
+  Future<void> login(String email, String password, {bool remember = true}) async {
+    await auth.signIn(email: email, password: password);
+    await _remember(remember);
+    Analytics.login('password');
+  }
+
+  Future<void> register(String name, String email, String password, {bool remember = true}) async {
+    await auth.signUp(name: name, email: email, password: password);
+    await _remember(remember);
+    Analytics.signUp('password');
   }
 
   Future<void> loginWithGoogle() async {
-    user = await auth.loginWithGoogle();
-    notifyListeners();
-    await loadParcels();
+    await auth.signInWithGoogle();
+    await _remember(true);
+    Analytics.login('google');
   }
 
-  Future<void> logout() async {
-    await auth.logout();
-    user = null;
-    parcels = [];
-    notifyListeners();
+  Future<void> sendPasswordReset(String email) => auth.sendPasswordReset(email);
+
+  Future<void> changePassword(String current, String next) async {
+    await auth.changePassword(currentPassword: current, newPassword: next);
+    Analytics.passwordChanged();
   }
+
+  Future<void> updatePhoto(String? url, {required String source}) async {
+    await auth.updatePhotoUrl(url);
+    Analytics.photoChanged(source);
+  }
+
+  Future<void> logout() => auth.signOut();
 
   void updatePhone(String phone) {
-    user = user?.copyWith(phone: phone);
+    _phone = phone;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
   }
 
   // ---- Parcels ----
@@ -80,6 +135,7 @@ class AppState extends ChangeNotifier {
     );
     parcels = [parcel, ...parcels];
     notifyListeners();
+    Analytics.parcelAdded(carrier.name);
     return parcel;
   }
 

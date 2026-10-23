@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../models/parcel.dart';
+import '../services/auth_repository.dart';
 import '../state/app_state.dart';
 
 /// Прості рядки інтерфейсу англійською та українською.
@@ -171,5 +172,58 @@ class S {
   String demoCode(String code) => _t('Demo mode: your code is $code', 'Демо-режим: ваш код $code');
   String get phoneUpdated => _t('Phone number updated', 'Номер телефону оновлено');
   String get invalidPhone => _t('Enter the full number', 'Введіть повний номер');
-}
 
+  // Помилки Firebase Auth
+  String authError(AuthError e) => switch (e) {
+        AuthError.invalidCredentials =>
+          _t('Could not sign in. Check your e-mail and password', 'Не вдалося увійти. Перевірте email і пароль'),
+        AuthError.emailInUse =>
+          _t('An account with this e-mail already exists', 'Акаунт із такою поштою вже існує'),
+        AuthError.invalidEmail => _t('Enter a valid e-mail', 'Введіть коректну пошту'),
+        AuthError.weakPassword =>
+          _t('Password is too weak: use at least 6 characters', 'Пароль надто простий: щонайменше 6 символів'),
+        AuthError.userDisabled => _t('This account has been disabled', 'Цей акаунт заблоковано'),
+        AuthError.tooManyRequests =>
+          _t('Too many attempts. Try again later', 'Забагато спроб. Спробуйте пізніше'),
+        AuthError.network => _t('No internet connection', "Немає з'єднання з інтернетом"),
+        AuthError.requiresRecentLogin =>
+          _t('For security, please sign in again and repeat', 'З міркувань безпеки увійдіть знову й повторіть дію'),
+        AuthError.wrongCurrentPassword => _t('Current password is incorrect', 'Поточний пароль невірний'),
+        AuthError.noPasswordProvider => _t('You signed in with Google, so there is no password to change',
+            'Ви увійшли через Google, тож пароля для зміни немає'),
+        AuthError.googleCanceled => _t('Google sign-in was cancelled', 'Вхід через Google скасовано'),
+        AuthError.operationNotAllowed =>
+          _t('This sign-in method is disabled in Firebase', 'Цей спосіб входу вимкнено у Firebase'),
+        AuthError.unknown => _t('Something went wrong. Try again', 'Щось пішло не так. Спробуйте ще раз'),
+      };
+  String get welcomeBack => _t('Signed in successfully', 'Вхід виконано');
+  String get accountCreated => _t('Account created', 'Акаунт створено');
+  String get signedOut => _t('You have signed out', 'Ви вийшли з акаунту');
+  String get nameRequired => _t('Enter your name', "Введіть ім'я");
+
+  // Зміна пароля
+  String get changePassword => _t('Change password', 'Змінити пароль');
+  String get currentPassword => _t('Current Password', 'Поточний пароль');
+  String get newPassword => _t('New Password', 'Новий пароль');
+  String get sameAsCurrent =>
+      _t('New password must differ from the current one', 'Новий пароль має відрізнятися від поточного');
+  String get save => _t('SAVE', 'ЗБЕРЕГТИ');
+  String get passwordChanged => _t('Password changed', 'Пароль змінено');
+  String get signInAgain => _t('Sign in again', 'Увійти знову');
+
+  // Фото профілю
+  String get profilePhoto => _t('Profile photo', 'Фото профілю');
+  String get chooseAvatar => _t('Choose an image', 'Оберіть зображення');
+  String get ownImageUrl => _t('Or paste your own image link (https)', 'Або вставте власне посилання (https)');
+  String get preview => _t('Preview', 'Попередній перегляд');
+  String get invalidImageUrl => _t('Link must start with https://', 'Посилання має починатися з https://');
+  String get imageLoadFailed => _t('Could not load the image', 'Не вдалося завантажити зображення');
+  String get removePhoto => _t('Remove photo', 'Видалити фото');
+  String get photoUpdated => _t('Profile photo updated', 'Фото профілю оновлено');
+
+  // Crashlytics
+  String get diagnostics => _t('Diagnostics', 'Діагностика');
+  String get sendTestError => _t('Send test error to Crashlytics', 'Надіслати тестову помилку в Crashlytics');
+  String get testCrash => _t('Test crash (closes the app)', 'Тестове падіння (закриє застосунок)');
+  String get testErrorSent => _t('Test error sent', 'Тестову помилку надіслано');
+}

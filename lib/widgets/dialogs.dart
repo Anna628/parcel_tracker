@@ -19,7 +19,7 @@ class _ModalCard extends StatelessWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 18),
       backgroundColor: p.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -311,6 +311,175 @@ class _PillButton extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Готові аватари з HTTPS-посиланнями (завантаження власних файлів — у лабораторній №6).
+const kPresetAvatars = [
+  'https://api.dicebear.com/9.x/thumbs/png?seed=Parcel&size=256',
+  'https://api.dicebear.com/9.x/thumbs/png?seed=Courier&size=256',
+  'https://api.dicebear.com/9.x/thumbs/png?seed=Lviv&size=256',
+  'https://api.dicebear.com/9.x/notionists/png?seed=Anna&size=256',
+  'https://api.dicebear.com/9.x/notionists/png?seed=Box&size=256',
+  'https://api.dicebear.com/9.x/notionists/png?seed=Track&size=256',
+];
+
+/// Вибір фото профілю. Повертає обране посилання, '' — видалити фото, null — скасовано.
+Future<String?> showAvatarPicker(BuildContext context, {String? current}) {
+  return showDialog<String>(
+    context: context,
+    builder: (_) => _AvatarPicker(current: current),
+  );
+}
+
+class _AvatarPicker extends StatefulWidget {
+  const _AvatarPicker({this.current});
+  final String? current;
+
+  @override
+  State<_AvatarPicker> createState() => _AvatarPickerState();
+}
+
+class _AvatarPickerState extends State<_AvatarPicker> {
+  late String? _selected = widget.current;
+  final _url = TextEditingController();
+  String? _urlError;
+  bool _previewFailed = false;
+
+  @override
+  void dispose() {
+    _url.dispose();
+    super.dispose();
+  }
+
+  void _applyUrl(S s) {
+    final text = _url.text.trim();
+    final uri = Uri.tryParse(text);
+    setState(() {
+      _previewFailed = false;
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        _urlError = s.invalidImageUrl;
+      } else {
+        _urlError = null;
+        _selected = text;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    final p = context.palette;
+    return _ModalCard(
+      title: s.profilePhoto,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: CircleAvatar(
+              radius: 44,
+              backgroundColor: p.avatarBackground,
+              child: _selected == null || _selected!.isEmpty
+                  ? Icon(Icons.person_rounded, size: 44, color: p.hint)
+                  : ClipOval(
+                      child: Image.network(
+                        _selected!,
+                        width: 88,
+                        height: 88,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (_, child, progress) => progress == null
+                            ? child
+                            : const SizedBox.square(
+                                dimension: 24,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: AppPalette.green),
+                              ),
+                        errorBuilder: (_, _, _) {
+                          if (!_previewFailed) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              if (mounted) setState(() => _previewFailed = true);
+                            });
+                          }
+                          return Icon(Icons.broken_image_outlined, size: 36, color: p.hint);
+                        },
+                      ),
+                    ),
+            ),
+          ),
+          if (_previewFailed) ...[
+            const SizedBox(height: 6),
+            Text(s.imageLoadFailed,
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: AppPalette.danger)),
+          ],
+          const SizedBox(height: 16),
+          Text(s.chooseAvatar, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.text)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final url in kPresetAvatars)
+                GestureDetector(
+                  onTap: () => setState(() {
+                    _selected = url;
+                    _previewFailed = false;
+                  }),
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: _selected == url ? AppPalette.green : Colors.transparent,
+                        width: 2.5,
+                      ),
+                    ),
+                    child: CircleAvatar(
+                      radius: 26,
+                      backgroundColor: p.avatarBackground,
+                      backgroundImage: NetworkImage(url),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(s.ownImageUrl, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.text)),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _url,
+            keyboardType: TextInputType.url,
+            onSubmitted: (_) => _applyUrl(s),
+            style: TextStyle(fontSize: 13, color: p.text),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'https://…',
+              errorText: _urlError,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              suffixIcon: TextButton(onPressed: () => _applyUrl(s), child: Text(s.preview)),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              if (widget.current != null && widget.current!.isNotEmpty)
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: AppPalette.dangerSoft),
+                  onPressed: () => Navigator.of(context).pop(''),
+                  child: Text(s.removePhoto),
+                ),
+              const Spacer(),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: AppPalette.green),
+                onPressed: _selected == null || _selected!.isEmpty || _previewFailed || _selected == widget.current
+                    ? null
+                    : () => Navigator.of(context).pop(_selected),
+                child: Text(s.save),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

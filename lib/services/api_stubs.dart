@@ -1,11 +1,11 @@
 import 'dart:math';
 
 import '../models/parcel.dart';
-import '../models/user.dart';
 
 /// ЗАГЛУШКИ БЕКЕНДУ.
 ///
-/// Усі класи нижче імітують мережеві запити (затримка + дані в пам'яті).
+/// Авторизація вже працює через Firebase Auth (див. auth_repository.dart).
+/// Класи нижче поки імітують мережеві запити (затримка + дані в пам'яті).
 /// Щоб підключити справжній сервер, достатньо замінити реалізацію методів
 /// на HTTP-запити — інтерфейс для UI лишиться тим самим.
 
@@ -16,47 +16,6 @@ class ApiException implements Exception {
   final String message;
   @override
   String toString() => message;
-}
-
-class AuthApi {
-  // TODO(backend): POST /auth/login
-  Future<AppUser> login(String email, String password) async {
-    await Future.delayed(_latency);
-    if (password.length < 6) throw ApiException('wrong_credentials');
-    return AppUser(fullName: _nameFromEmail(email), email: email, phone: '+380 67 123 45 67');
-  }
-
-  // TODO(backend): POST /auth/register
-  Future<AppUser> register(String fullName, String email, String password) async {
-    await Future.delayed(_latency);
-    return AppUser(fullName: fullName, email: email);
-  }
-
-  // TODO(backend): OAuth через google_sign_in + POST /auth/google
-  Future<AppUser> loginWithGoogle() async {
-    await Future.delayed(_latency);
-    return const AppUser(
-      fullName: 'Anna Kovalchuk',
-      email: 'anna.kovalchuk@gmail.com',
-      phone: '+380 67 123 45 67',
-    );
-  }
-
-  // TODO(backend): POST /auth/password-reset
-  Future<void> sendPasswordReset(String email) => Future.delayed(_latency);
-
-  // TODO(backend): POST /auth/logout
-  Future<void> logout() => Future.delayed(const Duration(milliseconds: 300));
-
-  String _nameFromEmail(String email) {
-    final local = email.split('@').first.replaceAll(RegExp(r'[._-]+'), ' ').trim();
-    if (local.isEmpty) return 'User';
-    return local
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .map((w) => w[0].toUpperCase() + w.substring(1))
-        .join(' ');
-  }
 }
 
 class PhoneApi {

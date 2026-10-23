@@ -1,10 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/strings.dart';
+import '../services/auth_repository.dart';
+import '../services/monitoring.dart';
 import '../state/app_state.dart';
 import '../theme/app_palette.dart';
 import '../widgets/common.dart';
 import '../widgets/dialogs.dart';
+import 'change_password_screen.dart';
 import 'phone_number_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -13,7 +17,24 @@ class ProfileScreen extends StatelessWidget {
   Future<void> _logout(BuildContext context) async {
     final s = S.of(context);
     final ok = await showConfirmDialog(context, question: s.logOutQuestion, actionLabel: s.logOutShort);
-    if (ok && context.mounted) await AppScope.read(context).logout();
+    if (!ok || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    await AppScope.read(context).logout();
+    messenger.hideCurrentSnackBar();
+  }
+
+  Future<void> _changePhoto(BuildContext context) async {
+    final s = S.of(context);
+    final state = AppScope.read(context);
+    final picked = await showAvatarPicker(context, current: state.user?.photoUrl);
+    if (picked == null || !context.mounted) return;
+    try {
+      await state.updatePhoto(picked.isEmpty ? null : picked,
+          source: kPresetAvatars.contains(picked) ? 'preset' : (picked.isEmpty ? 'removed' : 'url'));
+      if (context.mounted) showToast(context, s.photoUpdated, kind: ToastKind.success);
+    } on AuthFailure catch (e) {
+      if (context.mounted) showToast(context, s.authError(e.error), kind: ToastKind.error);
+    }
   }
 
   @override
@@ -43,22 +64,46 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 22),
                 Center(
-                  child: Container(
-                    width: 84,
-                    height: 84,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: p.avatarBackground,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppPalette.chipBorder),
-                    ),
-                    child: Text(
-                      user.initials,
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: state.darkTheme ? AppPalette.chipBorder : AppPalette.greenDark,
-                      ),
+                  child: GestureDetector(
+                    onTap: () => _changePhoto(context),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 84,
+                          height: 84,
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: p.avatarBackground,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppPalette.chipBorder),
+                          ),
+                          child: user.photoUrl == null
+                              ? _Initials(user.initials, dark: state.darkTheme)
+                              : Image.network(
+                                  user.photoUrl!,
+                                  width: 84,
+                                  height: 84,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => _Initials(user.initials, dark: state.darkTheme),
+                                ),
+                        ),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: AppPalette.primaryGradient,
+                              border: Border.all(color: p.background, width: 2),
+                            ),
+                            child: const Icon(Icons.edit_rounded, size: 14, color: Colors.white),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -81,6 +126,13 @@ class ProfileScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
+                _SettingsTile(
+                  title: s.changePassword,
+                  onTap: () => user.hasPassword
+                      ? Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()))
+                      : showToast(context, s.authError(AuthError.noPasswordProvider), kind: ToastKind.info),
+                ),
+                const SizedBox(height: 12),
                 _SectionTitle(s.settings),
                 _SettingsTile(
                   title: '${s.interfaceLanguage}: ${s.languageName}',
@@ -98,6 +150,19 @@ class ProfileScreen extends StatelessWidget {
                   trailing: AppToggle(value: state.darkTheme, onChanged: state.setDarkTheme),
                   onTap: () => state.setDarkTheme(!state.darkTheme),
                 ),
+                if (kDebugMode) ...[
+                  const SizedBox(height: 12),
+                  _SectionTitle(s.diagnostics),
+                  _SettingsTile(
+                    title: s.sendTestError,
+                    onTap: () async {
+                      await CrashReporter.recordTestError();
+                      if (context.mounted) showToast(context, s.testErrorSent, kind: ToastKind.success);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _SettingsTile(title: s.testCrash, onTap: CrashReporter.testCrash),
+                ],
                 const SizedBox(height: 18),
                 Material(
                   color: p.surface,
@@ -224,4 +289,20 @@ class AppToggle extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Initials extends StatelessWidget {
+  const _Initials(this.text, {required this.dark});
+  final String text;
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) => Text(
+        text,
+        style: TextStyle(
+          fontSize: 26,
+          fontWeight: FontWeight.w800,
+          color: dark ? AppPalette.chipBorder : AppPalette.greenDark,
+        ),
+      );
 }

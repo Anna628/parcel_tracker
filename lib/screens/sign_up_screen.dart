@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/strings.dart';
+import '../services/auth_repository.dart';
 import '../state/app_state.dart';
 import '../theme/app_palette.dart';
 import '../widgets/common.dart';
@@ -36,17 +37,41 @@ class _SignUpScreenState extends State<SignUpScreen> {
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
+  bool get _busy => _loading || _googleLoading;
+
   Future<void> _submit() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
+    final s = S.of(context);
     setState(() => _loading = true);
-    await AppScope.read(context).register(_name.text.trim(), _email.text.trim(), _password.text);
-    _closeAuthStack();
+    try {
+      await AppScope.read(context)
+          .register(_name.text.trim(), _email.text.trim(), _password.text, remember: _remember);
+      if (!mounted) return;
+      showToast(context, s.accountCreated, kind: ToastKind.success);
+      _closeAuthStack();
+    } on AuthFailure catch (e) {
+      if (mounted) showToast(context, s.authError(e.error), kind: ToastKind.error);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _google() async {
+    if (_busy) return;
+    final s = S.of(context);
     setState(() => _googleLoading = true);
-    await AppScope.read(context).loginWithGoogle();
-    _closeAuthStack();
+    try {
+      await AppScope.read(context).loginWithGoogle();
+      if (!mounted) return;
+      showToast(context, s.welcomeBack, kind: ToastKind.success);
+      _closeAuthStack();
+    } on AuthFailure catch (e) {
+      if (mounted) showToast(context, s.authError(e.error), kind: ToastKind.error);
+    } finally {
+      if (mounted) setState(() => _googleLoading = false);
+    }
   }
 
   @override
@@ -82,7 +107,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     letterSpacing: 1.2,
                     textInputAction: TextInputAction.next,
                     autofillHints: const [AutofillHints.name],
-                    validator: (v) => (v == null || v.trim().isEmpty) ? s.required : null,
+                    validator: (v) => (v == null || v.trim().isEmpty) ? s.nameRequired : null,
                   ),
                 ),
                 const SizedBox(height: 0),
@@ -141,12 +166,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
           gradient: AppPalette.authButtonGradient,
           loading: _loading,
           textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1.44),
-          onPressed: _submit,
+          onPressed: _googleLoading ? null : _submit,
         ),
         const SizedBox(height: 16),
         OrDivider(s.or),
         const SizedBox(height: 16),
-        GoogleButton(label: s.continueWithGoogle, loading: _googleLoading, onPressed: _google),
+        GoogleButton(label: s.continueWithGoogle, loading: _googleLoading, onPressed: _loading ? () {} : _google),
         const SizedBox(height: 22),
         AuthSwitchLink(
           text: s.haveAccount,

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/strings.dart';
-import '../services/api_stubs.dart';
+import '../services/auth_repository.dart';
 import '../state/app_state.dart';
 import '../theme/app_palette.dart';
 import '../widgets/common.dart';
@@ -30,33 +30,51 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  bool get _busy => _loading || _googleLoading;
+
   Future<void> _submit() async {
-    final s = S.of(context);
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
+    final s = S.of(context);
     setState(() => _loading = true);
     try {
-      await AppScope.read(context).login(_email.text.trim(), _password.text);
-    } on ApiException {
-      if (mounted) showToast(context, s.wrongCredentials, kind: ToastKind.error);
+      await AppScope.read(context).login(_email.text.trim(), _password.text, remember: _remember);
+      if (mounted) showToast(context, s.welcomeBack, kind: ToastKind.success);
+    } on AuthFailure catch (e) {
+      if (mounted) showToast(context, s.authError(e.error), kind: ToastKind.error);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _google() async {
+    if (_busy) return;
+    final s = S.of(context);
     setState(() => _googleLoading = true);
-    await AppScope.read(context).loginWithGoogle();
-    if (mounted) setState(() => _googleLoading = false);
+    try {
+      await AppScope.read(context).loginWithGoogle();
+      if (mounted) showToast(context, s.welcomeBack, kind: ToastKind.success);
+    } on AuthFailure catch (e) {
+      if (mounted) showToast(context, s.authError(e.error), kind: ToastKind.error);
+    } finally {
+      if (mounted) setState(() => _googleLoading = false);
+    }
   }
 
   Future<void> _forgot() async {
+    if (_busy) return;
     final s = S.of(context);
     if (validateEmail(_email.text, requiredMsg: '', invalidMsg: '') != null) {
       showToast(context, s.enterEmailFirst, kind: ToastKind.error);
       return;
     }
-    await AppScope.read(context).auth.sendPasswordReset(_email.text.trim());
-    if (mounted) showToast(context, s.resetSent, kind: ToastKind.success);
+    try {
+      await AppScope.read(context).sendPasswordReset(_email.text.trim());
+      if (mounted) showToast(context, s.resetSent, kind: ToastKind.success);
+    } on AuthFailure catch (e) {
+      if (mounted) showToast(context, s.authError(e.error), kind: ToastKind.error);
+    }
   }
 
   @override
@@ -129,12 +147,12 @@ class _LoginScreenState extends State<LoginScreen> {
           gradient: AppPalette.authButtonGradient,
           loading: _loading,
           textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1.44),
-          onPressed: _submit,
+          onPressed: _googleLoading ? null : _submit,
         ),
         const SizedBox(height: 26),
         OrDivider(s.or),
         const SizedBox(height: 26),
-        GoogleButton(label: s.continueWithGoogle, loading: _googleLoading, onPressed: _google),
+        GoogleButton(label: s.continueWithGoogle, loading: _googleLoading, onPressed: _loading ? () {} : _google),
         const SizedBox(height: 22),
         AuthSwitchLink(
           text: s.noAccount,
