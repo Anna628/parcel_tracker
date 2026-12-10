@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// Правила Cloud Storage for Firebase (лабораторна №6).
+// Файли лежать у users/{uid}/…; писати може лише власник, лише зображення до 5 МБ.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /users/{uid}/{allPaths=**} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null && request.auth.uid == uid
+        && (request.resource == null
+            || (request.resource.size < 5 * 1024 * 1024
+                && request.resource.contentType.matches('image/.*')));
+    }
+  }
+}

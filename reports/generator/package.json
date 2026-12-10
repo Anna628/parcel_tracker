@@ -1,0 +1,12 @@
+{
+  "name": "lab-reports",
+  "private": true,
+  "description": "Генерація звітів до лабораторних №5 і №6 (.docx)",
+  "scripts": {
+    "lab5": "node lab5.js ../..",
+    "lab6": "node lab6.js ../.."
+  },
+  "dependencies": {
+    "docx": "9.5.1"
+  }
+}
