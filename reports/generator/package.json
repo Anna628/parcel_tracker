@@ -1,10 +1,9 @@
 {
   "name": "lab-reports",
   "private": true,
-  "description": "Генерація звітів до лабораторних №5 і №6 (.docx)",
+  "description": "Генерація звіту до лабораторної №7 (.docx)",
   "scripts": {
-    "lab5": "node lab5.js ../..",
-    "lab6": "node lab6.js ../.."
+    "lab7": "node lab7.js ../.."
   },
   "dependencies": {
     "docx": "9.5.1"
