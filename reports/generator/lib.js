@@ -196,11 +196,11 @@ function titlePage({ labNo, topic, student, group, teacher }) {
     c('НАЦІОНАЛЬНИЙ УНІВЕРСИТЕТ "ЛЬВІВСЬКА ПОЛІТЕХНІКА"', { bold: true }),
     r('Інститут КНІТ', { before: 300 }),
     r('Кафедра ПЗ'),
-    c('ЗВІТ', { size: 36, before: 2700 }),
+    c('ЗВІТ', { size: 36, before: 2200 }),
     c(`До лабораторної роботи № ${labNo}`),
     c('З дисципліни: “Кросплатформне програмування”'),
     c(`На тему: “${topic}”`),
-    r('Лектор:', { before: 1500, bold: true }),
+    r('Лектор:', { before: 1200, bold: true }),
     r('док. філософ.'),
     r(teacher),
     r('Виконала:', { before: 300, bold: true }),
@@ -211,7 +211,7 @@ function titlePage({ labNo, topic, student, group, teacher }) {
     r(teacher),
     r('« ____ » ________  2026 р.', { before: 600 }),
     r('∑= _____                               .'),
-    c('Львів – 2026', { before: 1500 }),
+    c('Львів – 2026', { before: 1100 }),
     new Paragraph({ children: [new PageBreak()] }),
   ];
 }
