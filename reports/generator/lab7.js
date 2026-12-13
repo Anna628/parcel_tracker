@@ -1,6 +1,6 @@
 const path = require('path');
 const R = require('./lib');
-const { p, rich, h, h2, li, slice, read, table, placeholder, caption, imageGrid, titlePage } = R;
+const { p, rich, h, h2, li, slice, read, table, caption, imageGrid, titlePage } = R;
 
 const ROOT = process.argv[2];
 const L = path.join(ROOT, 'lab7');
@@ -15,7 +15,23 @@ const grid = (items, width) => {
   fig += items.length;
   return g;
 };
-const todo = (what) => [placeholder(what), caption(`Рис. ${++fig} – ${what}`)];
+const fs = require('fs');
+const { Paragraph, ImageRun, AlignmentType } = require('docx');
+/** Один рисунок на всю ширину з підписом. */
+const shotFig = (file, title, widthCm) => {
+  const buf = fs.readFileSync(file);
+  const w = buf.readUInt32BE(16), hh = buf.readUInt32BE(20);
+  const wpx = widthCm * 37.8;
+  return [
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 120 },
+      keepNext: true,
+      children: [new ImageRun({ type: 'png', data: buf, transformation: { width: wpx, height: (wpx * hh) / w } })],
+    }),
+    caption(`Рис. ${++fig} – ${title}`),
+  ];
+};
 
 const children = [
   ...titlePage({
@@ -106,28 +122,28 @@ const children = [
   ], [0.22, 0.78]),
   p('Конфігурація вибирається без зміни коду: змінна FLAVOR дорівнює dev для автоматичних запусків або значенню, обраному під час ручного запуску, і передається у параметри --flavor та --dart-define-from-file. Значення перевіряється окремим кроком (дозволено лише dev і prod). Для доставки використовується секрет FIREBASE_SERVICE_ACCOUNT – JSON-ключ сервісного акаунта Google Cloud з роллю «Firebase App Distribution Admin»; він зберігається в GitHub Secrets і не потрапляє в репозиторій чи журнали. Ідентифікатор Android-програми у Firebase секретом не є (він міститься в google-services.json). Для CI змінено вибір NDK: на runner-і використовується стандартна версія Flutter (змінна CI=true).'),
   ...L_('Workflow GitHub Actions (.github/workflows/lab7-android.yml)', read(path.join(ROOT, '.github/workflows/lab7-android.yml'))),
-  p('Налаштування доставки: у Firebase Console → App Distribution створюється група тестувальників testers; у Google Cloud Console – сервісний акаунт з роллю Firebase App Distribution Admin і JSON-ключ, який додається в GitHub → Settings → Secrets and variables → Actions як секрет FIREBASE_SERVICE_ACCOUNT. Якщо секрет не задано, завдання distribute завершується попередженням без доставки, а APK лишається доступним як артефакт.', { before: 120 }),
-  p('Результати виконання. Workflow інтегровано з GitHub-репозиторієм застосунку (github.com/Anna628/parcel_tracker) і запущено автоматично після push у гілку зі змінами в lab7/. Запуск №2 (коміт 0ab3cb8) завершився успішно: завдання build виконано за 9 хв 36 с – статичний аналіз без зауважень, усі 12 тестів пройдено, зібрано release-APK у конфігурації dev; артефакт parceltrack-dev-2.apk розміром 27,1 МБ збережено в GitHub Actions. Попередній запуск №1 зупинився на кроці flutter analyze через попередження в генераторі скриншотів (тестовий API поза папкою test/) – після виключення цієї папки з аналізу workflow проходить; так CI не допустив збирання коду, що не пройшов перевірку.'),
-  R.caption('Таблиця 3 – Результати запуску №2 Workflow', { align: 'left', keepNext: true }),
+  p('Налаштування доставки: у Google Cloud Console створено сервісний акаунт github-app-distribution з роллю Firebase App Distribution Admin, його JSON-ключ додано в GitHub → Settings → Secrets and variables → Actions як секрет FIREBASE_SERVICE_ACCOUNT, а в Firebase Console → App Distribution створено групу тестувальників testers. Якщо секрет не задано, завдання distribute завершується попередженням без доставки, а APK лишається доступним як артефакт.', { before: 120 }),
+  ...shotFig(shot('ci_1_secret'), 'GitHub → Settings → Secrets and variables → Actions: секрет FIREBASE_SERVICE_ACCOUNT', 14),
+  p('Результати виконання. Workflow інтегровано з GitHub-репозиторієм застосунку (github.com/Anna628/parcel_tracker) і запускається автоматично після push зі змінами в lab7/. Запуск №4 (коміт 669301f) завершився успішно за 6 хв 3 с: завдання build (5 хв 22 с) пройшло статичний аналіз без зауважень і всі 12 тестів, зібрало release-APK у конфігурації dev і зберегло артефакт parceltrack-dev-4.apk (27,1 МБ); завдання distribute (34 с) завантажило APK у Firebase App Distribution, де з’явився реліз 1.0.0-dev (4) із запрошенням для групи testers. Під час налаштування запуск №1 зупинився на кроці flutter analyze через попередження в генераторі скриншотів (тестовий API поза папкою test/), а запуск №3 показав попередження про застарілі версії actions на Node.js 20 – після виправлень обидві проблеми усунено. Так CI не допустив збирання коду, що не пройшов перевірку.'),
+  R.caption('Таблиця 3 – Результати запуску №4 Workflow', { align: 'left', keepNext: true }),
   table(['Крок', 'Результат'], [
     ['Checkout, Java 17, Flutter 3.47.5', 'успішно'],
     ['Validate flavor (dev)', 'успішно'],
     ['flutter pub get', 'успішно'],
     ['flutter analyze', 'успішно, зауважень немає'],
     ['flutter test --dart-define-from-file=env/dev.json', 'успішно, 12 тестів'],
-    ['flutter build apk --release --flavor dev', 'успішно'],
-    ['Upload artifact', 'parceltrack-dev-2.apk, 27,1 МБ'],
-    ['Firebase App Distribution', 'пропущено до додавання секрету FIREBASE_SERVICE_ACCOUNT'],
+    ['flutter build apk --release --flavor dev', 'успішно, 4 хв 35 с'],
+    ['Upload artifact', 'parceltrack-dev-4.apk, 27,1 МБ'],
+    ['Firebase App Distribution', 'успішно: реліз 1.0.0-dev (4), група testers'],
   ], [0.55, 0.45]),
-  ...todo('GitHub → Settings → Secrets and variables → Actions: секрет FIREBASE_SERVICE_ACCOUNT'),
-  ...todo('GitHub Actions: успішний запуск №2 «Lab 7 · Android CI/CD» (jobs build і distribute)'),
-  ...todo('GitHub Actions: кроки завдання build (analyze, test, build APK dev)'),
-  ...todo('GitHub Actions: артефакт parceltrack-dev-2.apk'),
-  ...todo('Firebase Console → App Distribution: реліз 1.0.0-dev від GitHub Actions'),
+  ...shotFig(shot('ci_2_run'), 'GitHub Actions: успішний запуск №4 «Lab 7 · Android CI/CD» (завдання build і distribute)', 16),
+  ...shotFig(shot('ci_3_build_steps'), 'GitHub Actions: кроки завдання build (аналіз, тести, збирання APK dev)', 13),
+  ...shotFig(shot('ci_4_artifact'), 'GitHub Actions: артефакт parceltrack-dev-4.apk', 13),
+  ...shotFig(shot('ci_5_app_distribution'), 'Firebase Console → App Distribution: релізи 1.0.0-dev від GitHub Actions', 14),
 
   h('ВИСНОВКИ'),
   p('У ході лабораторної роботи застосунок ParcelTrack налаштовано для роботи у двох середовищах. Android Product Flavors dev і prod відрізняють збірки на рівні платформи (назва застосунку, суфікс версії), а конфігураційні файли env/dev.json і env/prod.json, передані через --dart-define-from-file, керують поведінкою Dart-коду: у dev увімкнено журнал змін моделей стану Provider і стрічку середовища та вимкнено Firebase Analytics і Crashlytics, щоб тестові запуски не впливали на статистику. Перемикання між середовищами виконується лише параметрами команд Flutter, що підтверджено запуском обох конфігурацій на емуляторі та автоматичними тестами.'),
-  p('Налаштовано CI/CD у GitHub Actions: після кожної зміни застосунку workflow отримує код, встановлює Flutter і залежності, виконує статичний аналіз і тести, збирає release-APK у конфігурації dev, зберігає його як артефакт і, за наявності секрету сервісного акаунта, доставляє тестувальникам через Firebase App Distribution. Облікові дані для доставки зберігаються в GitHub Secrets, а не в репозиторії. Також створено скрипт run_emulator.ps1, який одним викликом запускає емулятор і застосунок з потрібною конфігурацією.'),
+  p('Налаштовано CI/CD у GitHub Actions: після кожної зміни застосунку workflow отримує код, встановлює Flutter і залежності, виконує статичний аналіз і тести, збирає release-APK у конфігурації dev, зберігає його як артефакт і доставляє тестувальникам через Firebase App Distribution. Облікові дані для доставки зберігаються в GitHub Secrets, а не в репозиторії. Також створено скрипт run_emulator.ps1, який одним викликом запускає емулятор і застосунок з потрібною конфігурацією.'),
 ];
 
 R.save(R.buildDocument(children), path.join(ROOT, 'reports', 'Звіт_Лабораторна_7.docx'));
