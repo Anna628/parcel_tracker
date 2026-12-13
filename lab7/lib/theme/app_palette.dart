@@ -113,7 +113,8 @@ class AppPalette extends ThemeExtension<AppPalette> {
   AppPalette copyWith() => this;
 
   @override
-  AppPalette lerp(ThemeExtension<AppPalette>? other, double t) => t < 0.5 || other is! AppPalette ? this : other;
+  AppPalette lerp(ThemeExtension<AppPalette>? other, double t) =>
+      t < 0.5 || other is! AppPalette ? this : other;
 }
 
 extension AppPaletteX on BuildContext {

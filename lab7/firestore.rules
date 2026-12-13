@@ -1,38 +1,31 @@
 rules_version = '2';
 
-// Правила доступу Cloud Firestore для ParcelTrack (лабораторна №6).
-// Кожен користувач бачить і змінює лише власний профіль та власні посилки.
+// Кожен користувач бачить і змінює лише власні дані.
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    function signedIn() { return request.auth != null; }
-    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
-
-    // Перевірка полів посилки при створенні та редагуванні.
-    function validParcel(d) {
-      return d.trackingNumber is string && d.trackingNumber.size() >= 8 && d.trackingNumber.size() <= 40
-        && d.carrier in ['novaPoshta', 'ukrposhta', 'dhl']
-        && d.status in ['accepted', 'inTransit', 'readyForPickup', 'delivered']
-        && d.name is string && d.name.size() <= 100
-        && d.archived is bool;
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
     }
 
     // Профіль: users/{uid}
     match /users/{uid} {
-      allow read, create, update: if isOwner(uid);
-      allow delete: if false;
+      allow read, write: if isOwner(uid);
 
       // Посилки: users/{uid}/parcels/{parcelId}
       match /parcels/{parcelId} {
         allow read, delete: if isOwner(uid);
-        allow create, update: if isOwner(uid) && validParcel(request.resource.data);
-
-        // Журнал статусів: лише додавання, змінювати історію не можна.
-        match /history/{entryId} {
-          allow read, create, delete: if isOwner(uid);
-          allow update: if false;
-        }
+        allow create, update: if isOwner(uid)
+          && request.resource.data.trackingNumber is string
+          && request.resource.data.trackingNumber.size() >= 8
+          && request.resource.data.carrier is string
+          && request.resource.data.status is string
+          && request.resource.data.updatedAt is timestamp;
       }
+    }
+
+    // Усе інше заборонено.
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

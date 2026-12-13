@@ -1,28 +1,15 @@
 import 'package:flutter/widgets.dart';
 
-import '../bloc/parcels_bloc.dart';
 import '../models/parcel.dart';
 import '../services/auth_repository.dart';
-import '../services/local_storage.dart';
-
-/// Передає мову з SettingsCubit вниз по дереву. На відміну від context.select,
-/// S.of(context) можна викликати й в обробниках натискань.
-class LanguageScope extends InheritedWidget {
-  const LanguageScope({super.key, required this.language, required super.child});
-
-  final AppLanguage language;
-
-  @override
-  bool updateShouldNotify(LanguageScope oldWidget) => language != oldWidget.language;
-}
+import '../state/settings_model.dart';
 
 /// Прості рядки інтерфейсу англійською та українською.
 class S {
   const S(this.lang);
   final AppLanguage lang;
 
-  static S of(BuildContext context) =>
-      S(context.dependOnInheritedWidgetOfExactType<LanguageScope>()?.language ?? AppLanguage.en);
+  static S of(BuildContext context) => S(LanguageScope.of(context));
 
   bool get _uk => lang == AppLanguage.uk;
   String _t(String en, String uk) => _uk ? uk : en;
@@ -46,8 +33,8 @@ class S {
   String get signUpLink => _t('Sign up', 'Зареєструватися');
   String get haveAccount => _t('Already have an account?', 'Вже маєте акаунт?');
   String get logInLink => _t('Log in', 'Увійти');
-  String get resetSent =>
-      _t('Password reset link has been sent to your e-mail', 'Посилання для скидання пароля надіслано на пошту');
+  String get resetSent => _t('Password reset link has been sent to your e-mail',
+      'Посилання для скидання пароля надіслано на пошту');
   String get enterEmailFirst => _t('Enter your e-mail first', 'Спочатку введіть пошту');
 
   // Validation
@@ -88,11 +75,11 @@ class S {
   }
 
   String status(ParcelStatus s) => switch (s) {
-    ParcelStatus.accepted => _t('Accepted', 'Прийнято'),
-    ParcelStatus.inTransit => _t('In transit', 'У дорозі'),
-    ParcelStatus.readyForPickup => _t('Ready for pickup', 'У відділенні'),
-    ParcelStatus.delivered => _t('Delivered', 'Доставлено'),
-  };
+        ParcelStatus.accepted => _t('Accepted', 'Прийнято'),
+        ParcelStatus.inTransit => _t('In transit', 'У дорозі'),
+        ParcelStatus.readyForPickup => _t('Ready for pickup', 'У відділенні'),
+        ParcelStatus.delivered => _t('Delivered', 'Доставлено'),
+      };
 
   String carrier(Carrier c) => c.title;
 
@@ -112,7 +99,8 @@ class S {
   String get scanTracking => _t('Scan Tracking Number', 'Сканувати номер');
   String get scanning => _t('Scanning…', 'Сканування…');
   String get parcelAdded => _t('Parcel added', 'Посилку додано');
-  String get stubCamera => _t('Demo mode: camera is not connected yet', 'Демо-режим: камера ще не підключена');
+  String get stubCamera => _t('Demo mode: barcode scanner is not connected yet',
+      'Демо-режим: сканер штрихкодів ще не підключено');
 
   // Details
   String get parcelDetails => _t('Parcel Details', 'Деталі посилки');
@@ -127,18 +115,19 @@ class S {
   String get noPhoto => _t('No photo for this parcel', 'Для цієї посилки немає фото');
   String get deleteParcel => _t('Delete Parcel', 'Видалити посилку');
   String get deleteConfirm => _t('Delete this parcel?', 'Видалити цю посилку?');
-  String get deleteConfirmBody => _t('It will be removed from your list.', 'Її буде прибрано зі списку.');
+  String get deleteConfirmBody =>
+      _t('It will be removed from your list.', 'Її буде прибрано зі списку.');
   String get cancel => _t('Cancel', 'Скасувати');
   String get delete => _t('Delete', 'Видалити');
   String get archive => _t('Move to archive', 'В архів');
   String get unarchive => _t('Restore from archive', 'Повернути з архіву');
   String get notesTitle => _t('Notes', 'Нотатки');
   String shareText(Parcel p) => _t(
-    'Track my parcel ${p.carrier.title}: ${p.trackingNumber}',
-    'Відстежуй мою посилку ${p.carrier.title}: ${p.trackingNumber}',
-  );
-  String get shareStub =>
-      _t('Demo mode: share text copied to clipboard', 'Демо-режим: текст для поширення скопійовано');
+        'Track my parcel ${p.carrier.title}: ${p.trackingNumber}',
+        'Відстежуй мою посилку ${p.carrier.title}: ${p.trackingNumber}',
+      );
+  String get shareStub => _t('Demo mode: share text copied to clipboard',
+      'Демо-режим: текст для поширення скопійовано');
 
   String date(DateTime d) {
     const en = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -178,43 +167,35 @@ class S {
   String resendIn(String t) => _t('Resend Code ($t)', 'Надіслати код повторно ($t)');
   String get resend => _t('Resend Code', 'Надіслати код повторно');
   String get confirmPhone => _t('CONFIRM PHONE NUMBER', 'ПІДТВЕРДИТИ НОМЕР');
-  String get confirmHint =>
-      _t('The button becomes active after entering 4 digits', 'Кнопка активна після введення 4 цифр');
+  String get confirmHint => _t('The button becomes active after entering 4 digits',
+      'Кнопка активна після введення 4 цифр');
   String demoCode(String code) => _t('Demo mode: your code is $code', 'Демо-режим: ваш код $code');
   String get phoneUpdated => _t('Phone number updated', 'Номер телефону оновлено');
   String get invalidPhone => _t('Enter the full number', 'Введіть повний номер');
 
   // Помилки Firebase Auth
   String authError(AuthError e) => switch (e) {
-    AuthError.invalidCredentials => _t(
-      'Could not sign in. Check your e-mail and password',
-      'Не вдалося увійти. Перевірте email і пароль',
-    ),
-    AuthError.emailInUse => _t('An account with this e-mail already exists', 'Акаунт із такою поштою вже існує'),
-    AuthError.invalidEmail => _t('Enter a valid e-mail', 'Введіть коректну пошту'),
-    AuthError.weakPassword => _t(
-      'Password is too weak: use at least 6 characters',
-      'Пароль надто простий: щонайменше 6 символів',
-    ),
-    AuthError.userDisabled => _t('This account has been disabled', 'Цей акаунт заблоковано'),
-    AuthError.tooManyRequests => _t('Too many attempts. Try again later', 'Забагато спроб. Спробуйте пізніше'),
-    AuthError.network => _t('No internet connection', "Немає з'єднання з інтернетом"),
-    AuthError.requiresRecentLogin => _t(
-      'For security, please sign in again and repeat',
-      'З міркувань безпеки увійдіть знову й повторіть дію',
-    ),
-    AuthError.wrongCurrentPassword => _t('Current password is incorrect', 'Поточний пароль невірний'),
-    AuthError.noPasswordProvider => _t(
-      'You signed in with Google, so there is no password to change',
-      'Ви увійшли через Google, тож пароля для зміни немає',
-    ),
-    AuthError.googleCanceled => _t('Google sign-in was cancelled', 'Вхід через Google скасовано'),
-    AuthError.operationNotAllowed => _t(
-      'This sign-in method is disabled in Firebase',
-      'Цей спосіб входу вимкнено у Firebase',
-    ),
-    AuthError.unknown => _t('Something went wrong. Try again', 'Щось пішло не так. Спробуйте ще раз'),
-  };
+        AuthError.invalidCredentials =>
+          _t('Could not sign in. Check your e-mail and password', 'Не вдалося увійти. Перевірте email і пароль'),
+        AuthError.emailInUse =>
+          _t('An account with this e-mail already exists', 'Акаунт із такою поштою вже існує'),
+        AuthError.invalidEmail => _t('Enter a valid e-mail', 'Введіть коректну пошту'),
+        AuthError.weakPassword =>
+          _t('Password is too weak: use at least 6 characters', 'Пароль надто простий: щонайменше 6 символів'),
+        AuthError.userDisabled => _t('This account has been disabled', 'Цей акаунт заблоковано'),
+        AuthError.tooManyRequests =>
+          _t('Too many attempts. Try again later', 'Забагато спроб. Спробуйте пізніше'),
+        AuthError.network => _t('No internet connection', "Немає з'єднання з інтернетом"),
+        AuthError.requiresRecentLogin =>
+          _t('For security, please sign in again and repeat', 'З міркувань безпеки увійдіть знову й повторіть дію'),
+        AuthError.wrongCurrentPassword => _t('Current password is incorrect', 'Поточний пароль невірний'),
+        AuthError.noPasswordProvider => _t('You signed in with Google, so there is no password to change',
+            'Ви увійшли через Google, тож пароля для зміни немає'),
+        AuthError.googleCanceled => _t('Google sign-in was cancelled', 'Вхід через Google скасовано'),
+        AuthError.operationNotAllowed =>
+          _t('This sign-in method is disabled in Firebase', 'Цей спосіб входу вимкнено у Firebase'),
+        AuthError.unknown => _t('Something went wrong. Try again', 'Щось пішло не так. Спробуйте ще раз'),
+      };
   String get welcomeBack => _t('Signed in successfully', 'Вхід виконано');
   String get accountCreated => _t('Account created', 'Акаунт створено');
   String get signedOut => _t('You have signed out', 'Ви вийшли з акаунту');
@@ -231,53 +212,41 @@ class S {
   String get signInAgain => _t('Sign in again', 'Увійти знову');
 
   // Фото профілю
-  String get profilePhoto => _t('Profile photo', 'Фото профілю');
-  String get chooseAvatar => _t('Choose an image', 'Оберіть зображення');
-  String get ownImageUrl => _t('Or paste your own image link (https)', 'Або вставте власне посилання (https)');
-  String get preview => _t('Preview', 'Попередній перегляд');
-  String get invalidImageUrl => _t('Link must start with https://', 'Посилання має починатися з https://');
-  String get imageLoadFailed => _t('Could not load the image', 'Не вдалося завантажити зображення');
+  String get chooseFromGallery => _t('Choose from gallery', 'Вибрати з галереї');
   String get removePhoto => _t('Remove photo', 'Видалити фото');
   String get photoUpdated => _t('Profile photo updated', 'Фото профілю оновлено');
+  String get photoRemoved => _t('Profile photo removed', 'Фото профілю видалено');
+  String get imageLoadFailed => _t('Could not load the image', 'Не вдалося завантажити зображення');
+  String get takePhoto => _t('Take a photo', 'Зробити фото');
+  String get uploadingPhoto => _t('Uploading photo…', 'Завантаження фото…');
+  String get editName => _t('Edit name', "Змінити ім'я");
+  String get nameUpdated => _t('Name updated', "Ім'я оновлено");
+
+  // Лаби 5–6: редагування, хмара, API перевізника
+  String get editParcel => _t('Edit Parcel', 'Редагувати посилку');
+  String get saveChanges => _t('Save Changes', 'Зберегти зміни');
+  String get parcelUpdated => _t('Parcel updated', 'Посилку оновлено');
+  String get changePhoto => _t('Change Photo', 'Змінити фото');
+  String get refreshStatus => _t('Refresh status', 'Оновити статус');
+  String get statusUpdated => _t('Status updated', 'Статус оновлено');
+  String get trackingNotFound =>
+      _t('The carrier does not know this number yet', 'Перевізник ще не знає такого номера');
+  String get trackingUnsupported => _t('Online tracking is available only for Nova Poshta',
+      'Онлайн-відстеження доступне лише для Нової пошти');
+  String get trackingNetwork => _t('Carrier service is unavailable. Try later',
+      'Сервіс перевізника недоступний. Спробуйте пізніше');
+  String get saveFailed => _t('Could not save. Check your connection', "Не вдалося зберегти. Перевірте з'єднання");
+  String get loadFailed => _t('Could not load data from the cloud', 'Не вдалося завантажити дані з хмари');
+  String get retry => _t('Retry', 'Повторити');
+  String get sortNewest => _t('Newest first', 'Спершу нові');
+  String get sortOldest => _t('Oldest first', 'Спершу старі');
+  String get sortName => _t('By name', 'За назвою');
 
   // Crashlytics
   String get diagnostics => _t('Diagnostics', 'Діагностика');
   String get sendTestError => _t('Send test error to Crashlytics', 'Надіслати тестову помилку в Crashlytics');
   String get testCrash => _t('Test crash (closes the app)', 'Тестове падіння (закриє застосунок)');
   String get testErrorSent => _t('Test error sent', 'Тестову помилку надіслано');
-
-  // Лабораторна №5: сортування, редагування
-  String get sortBy => _t('Sort', 'Сортування');
-  String sortLabel(ParcelSort v) => switch (v) {
-    ParcelSort.newest => _t('Newest first', 'Спочатку нові'),
-    ParcelSort.oldest => _t('Oldest first', 'Спочатку старі'),
-    ParcelSort.name => _t('By name', 'За назвою'),
-    ParcelSort.status => _t('By status', 'За статусом'),
-  };
-  String get editParcel => _t('Edit Parcel', 'Редагування посилки');
-  String get edit => _t('Edit', 'Редагувати');
-  String get statusLabel => _t('Status', 'Статус');
-  String get fromLabel => _t('From (city)', 'Звідки (місто)');
-  String get toLabel => _t('To (city)', 'Куди (місто)');
-  String get cityHint => _t('e.g. Kyiv', 'напр. Київ');
-  String get deliveryDate => _t('Estimated delivery date', 'Орієнтовна дата доставки');
-  String get pickDate => _t('Pick a date', 'Оберіть дату');
-  String get saveChanges => _t('Save changes', 'Зберегти зміни');
-  String get parcelUpdated => _t('Parcel updated', 'Посилку оновлено');
-  String get parcelDeleted => _t('Parcel deleted', 'Посилку видалено');
-  String get removePhotoShort => _t('Remove photo', 'Прибрати фото');
-  String get loadFailed => _t('Could not load parcels', 'Не вдалося завантажити посилки');
-  String get retry => _t('Retry', 'Повторити');
-  String get editProfile => _t('Edit profile', 'Редагувати профіль');
-  String get nameUpdated => _t('Name updated', "Ім'я оновлено");
-  String get saveFailed => _t('Could not save. Try again', 'Не вдалося зберегти. Спробуйте ще раз');
-
-  // Лабораторна №6: медіа та хмарне сховище
-  String get takePhoto => _t('Take a photo', 'Зробити фото');
-  String get fromGallery => _t('Choose from gallery', 'Вибрати з галереї');
-  String get presetOrLink => _t('Preset image or link', 'Готове зображення або посилання');
-  String get photoPickFailed => _t('Could not open the camera or gallery', 'Не вдалося відкрити камеру чи галерею');
-  String uploadingPhoto(int percent) => _t('Uploading photo… $percent%', 'Завантаження фото… $percent%');
 
   // Лабораторна №7: середовища
   String get aboutApp => _t('About this build', 'Про збірку');

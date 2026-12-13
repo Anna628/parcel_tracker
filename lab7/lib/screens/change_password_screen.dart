@@ -1,34 +1,25 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../bloc/auth_bloc.dart';
-import '../bloc/change_password_cubit.dart';
 import '../l10n/strings.dart';
 import '../services/auth_repository.dart';
+import 'package:provider/provider.dart';
+
+import '../state/auth_model.dart';
 import '../widgets/common.dart';
 
-class ChangePasswordScreen extends StatelessWidget {
+class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) => ChangePasswordCubit(context.read<AuthRepository>()),
-    child: const _ChangePasswordView(),
-  );
+  State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
 }
 
-class _ChangePasswordView extends StatefulWidget {
-  const _ChangePasswordView();
-
-  @override
-  State<_ChangePasswordView> createState() => _ChangePasswordViewState();
-}
-
-class _ChangePasswordViewState extends State<_ChangePasswordView> {
+class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _formKey = GlobalKey<FormState>();
   final _current = TextEditingController();
   final _next = TextEditingController();
   final _confirm = TextEditingController();
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -38,38 +29,39 @@ class _ChangePasswordViewState extends State<_ChangePasswordView> {
     super.dispose();
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_saving) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
-    context.read<ChangePasswordCubit>().submit(current: _current.text, next: _next.text);
-  }
-
-  void _onState(BuildContext context, ChangePasswordState state) {
     final s = S.of(context);
-    if (state.status == ChangePasswordStatus.success) {
+    final state = context.read<AuthModel>();
+    setState(() => _saving = true);
+    try {
+      await state.changePassword(_current.text, _next.text);
+      if (!mounted) return;
       showToast(context, s.passwordChanged, kind: ToastKind.success);
       Navigator.of(context).pop();
-    } else if (state.status == ChangePasswordStatus.failure) {
-      showToast(context, s.authError(state.error!), kind: ToastKind.error);
+    } on AuthFailure catch (e) {
+      if (!mounted) return;
+      showToast(context, s.authError(e.error), kind: ToastKind.error);
       // Сеанс застарів: Firebase вимагає увійти знову — виходимо на екран входу.
-      if (state.error == AuthError.requiresRecentLogin) {
+      if (e.error == AuthError.requiresRecentLogin) {
         Navigator.of(context).popUntil((r) => r.isFirst);
-        context.read<AuthBloc>().add(const AuthLogoutRequested());
+        await state.logout();
       }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) =>
-      BlocListener<ChangePasswordCubit, ChangePasswordState>(listener: _onState, child: _buildForm(context));
-
-  Widget _buildForm(BuildContext context) {
+  Widget build(BuildContext context) {
     final s = S.of(context);
     String? rule(String? v) => (v == null || v.isEmpty)
         ? s.required
         : v.length < 6
-        ? s.shortPassword
-        : null;
+            ? s.shortPassword
+            : null;
 
     return Scaffold(
       body: Stack(
@@ -125,7 +117,7 @@ class _ChangePasswordViewState extends State<_ChangePasswordView> {
                       label: s.save,
                       height: 54,
                       radius: 16,
-                      loading: context.select((ChangePasswordCubit c) => c.state.status == ChangePasswordStatus.saving),
+                      loading: _saving,
                       textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 0.375),
                       onPressed: _save,
                     ),

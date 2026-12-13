@@ -1,9 +1,9 @@
-// Скриншоти для звіту (лабораторна №7): ті самі екрани в конфігураціях dev і prod.
+// Генерує скриншоти екранів для звіту (лабораторна №7): ті самі екрани в конфігураціях dev і prod.
 // Запуск:  flutter test test_screenshots/screenshots_test.dart
 // Результат: папка screenshots/ у корені проєкту.
 //
-// Використовуються ті самі BLoC-и та InMemoryParcelsRepository, що й у застосунку;
-// замість Firebase Auth — фейковий репозиторій (вхід без мережі).
+// Використовуються ті самі менеджери стану (Provider), що й у застосунку,
+// але з репозиторіями в пам'яті замість Firebase.
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -17,13 +17,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:parcel_tracker_lab7/config/app_config.dart';
 import 'package:parcel_tracker_lab7/main.dart';
-import 'package:parcel_tracker_lab7/services/file_storage_repository.dart';
-import 'package:parcel_tracker_lab7/models/user.dart';
 import 'package:parcel_tracker_lab7/screens/profile_screen.dart';
+import 'package:parcel_tracker_lab7/models/parcel.dart';
+import 'package:parcel_tracker_lab7/models/user.dart';
+import 'package:parcel_tracker_lab7/repositories/file_storage_repository.dart';
+import 'package:parcel_tracker_lab7/repositories/parcels_repository.dart';
+import 'package:parcel_tracker_lab7/repositories/profile_repository.dart';
+import 'package:parcel_tracker_lab7/repositories/tracking_repository.dart';
 import 'package:parcel_tracker_lab7/services/auth_repository.dart';
-import 'package:parcel_tracker_lab7/services/local_storage.dart';
-import 'package:parcel_tracker_lab7/services/parcels_repository.dart';
-import 'package:parcel_tracker_lab7/services/profile_repository.dart';
+import 'package:parcel_tracker_lab7/state/auth_model.dart';
+import 'package:parcel_tracker_lab7/state/settings_model.dart';
 
 class _FakeAuth implements AuthRepository {
   final _users = StreamController<AppUser?>.broadcast();
@@ -48,22 +51,24 @@ class _FakeAuth implements AuthRepository {
       _emit(const AppUser(uid: 'demo', fullName: 'Anna Lukianenko', email: 'anna.demo@gmail.com'));
 
   @override
-  Future<void> updateDisplayName(String name) async {}
-
-  @override
   Future<void> signOut() async => _emit(null);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _DemoTracking implements TrackingRepository {
+  @override
+  Future<TrackingInfo> track(Carrier carrier, String trackingNumber) async =>
+      throw const TrackingException(TrackingReason.notFound);
+}
+
 const _sdkFonts = 'D:/flutter/bin/cache/artifacts/material_fonts';
 
 Future<void> _loadFonts() async {
-  Future<ByteData> read(String name) async =>
-      ByteData.sublistView(await File('$_sdkFonts/$name').readAsBytes());
-  // Roboto (з кирилицею) підставляємо замість Inter / Manrope з google_fonts.
-  for (final family in ['Inter_regular', 'Manrope_regular', 'Roboto', 'Inter']) {
+  Future<ByteData> read(String name) async => ByteData.sublistView(await File('$_sdkFonts/$name').readAsBytes());
+  // Roboto (з кирилицею) підставляємо замість Inter з google_fonts.
+  for (final family in ['Inter_regular', 'Inter', 'Roboto']) {
     final loader = FontLoader(family);
     for (final f in ['roboto-regular.ttf', 'roboto-medium.ttf', 'roboto-bold.ttf', 'roboto-black.ttf']) {
       loader.addFont(read(f));
@@ -74,30 +79,11 @@ Future<void> _loadFonts() async {
   await icons.load();
 }
 
-/// Як pumpAndSettle, але не зависає на нескінченній анімації (крапка статусу).
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 15; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
 }
-
-class _NoFiles implements FileStorageRepository {
-  @override
-  Future<String> upload({required String localPath, required String remotePath, void Function(double)? onProgress}) async =>
-      localPath;
-
-  @override
-  Future<void> deleteByUrl(String url) async {}
-}
-
-AppConfig _config(AppEnvironment env) => AppConfig(
-  environment: env,
-  flavor: env.name,
-  appName: env == AppEnvironment.dev ? 'ParcelTrack Dev' : 'ParcelTrack',
-  enableLogging: env == AppEnvironment.dev,
-  enableAnalytics: env == AppEnvironment.prod,
-  showEnvBanner: env == AppEnvironment.dev,
-);
 
 void main() {
   final boundaryKey = GlobalKey();
@@ -114,7 +100,9 @@ void main() {
       for (final e in find.byType(Image).evaluate()) {
         await precacheImage((e.widget as Image).image, e);
       }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
     });
+    await settle(tester);
     await tester.pump();
     final boundary = boundaryKey.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final bytes = await tester.runAsync(() async {
@@ -125,6 +113,16 @@ void main() {
     File('${outDir.path}/$name.png').writeAsBytesSync(bytes!);
   }
 
+  AppConfig config(AppEnvironment env) => AppConfig(
+        environment: env,
+        flavor: env.name,
+        appName: env == AppEnvironment.dev ? 'ParcelTrack Dev' : 'ParcelTrack',
+        enableLogging: env == AppEnvironment.dev,
+        enableAnalytics: env == AppEnvironment.prod,
+        showEnvBanner: env == AppEnvironment.dev,
+      );
+
+  // Лабораторна №7: ті самі екрани в конфігураціях dev і prod.
   for (final env in AppEnvironment.values) {
     testWidgets('screenshots ${env.name}', (tester) async {
       tester.view.physicalSize = const Size(412 * 2.625, 892 * 2.625);
@@ -138,35 +136,41 @@ void main() {
       };
       addTearDown(() => FlutterError.onError = original);
 
+      // ignore: invalid_use_of_visible_for_testing_member
       SharedPreferences.setMockInitialValues({});
-      final storage = await LocalStorage.create();
-      final auth = _FakeAuth();
-      await tester.pumpWidget(
-        RepaintBoundary(
-          key: boundaryKey,
-          child: ParcelTrackerApp(
-            config: _config(env),
-            storage: storage,
-            auth: auth,
-            parcels: InMemoryParcelsRepository(latency: const Duration(milliseconds: 10)),
-            profile: LocalProfileRepository(auth: auth, storage: storage),
-            files: _NoFiles(),
+      final auth = AuthModel(_FakeAuth());
+      final settings = SettingsModel();
+      await tester.runAsync(() async {
+        await auth.init();
+        await settings.load();
+      });
+      await tester.pumpWidget(RepaintBoundary(
+        key: boundaryKey,
+        child: ParcelTrackerApp(
+          config: config(env),
+          auth: auth,
+          settings: settings,
+          repositories: AppRepositories(
+            parcels: InMemoryParcelsRepository(),
+            profiles: InMemoryProfileRepository(),
+            files: FakeFileStorageRepository(),
+            tracking: _DemoTracking(),
           ),
         ),
-      );
-      await tester.pump();
-      await shot(tester, '${env.name}_1_login');
+      ));
+      await settle(tester);
 
+      await shot(tester, '${env.name}_1_login');
       await tester.tap(find.text('Continue with Google'));
-      for (var i = 0; i < 50; i++) {
+      for (var i = 0; i < 40; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
       await shot(tester, '${env.name}_2_parcels');
-
+      await shot(tester, '${env.name}_2_parcels'); // повторно: логотипи вже декодовано
       await tester.tap(find.text('Profile').last);
       await settle(tester);
-      final profileScroll = find.descendant(of: find.byType(ProfileScreen), matching: find.byType(Scrollable)).first;
-      await tester.drag(profileScroll, const Offset(0, -420));
+      final scroll = find.descendant(of: find.byType(ProfileScreen), matching: find.byType(Scrollable)).first;
+      await tester.drag(scroll, const Offset(0, -460));
       await shot(tester, '${env.name}_3_profile');
     });
   }

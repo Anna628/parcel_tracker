@@ -1,38 +1,29 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../bloc/login_bloc.dart';
 import '../l10n/strings.dart';
 import '../services/auth_repository.dart';
-import '../services/local_storage.dart';
+import 'package:provider/provider.dart';
+
+import '../state/auth_model.dart';
 import '../theme/app_palette.dart';
 import '../widgets/common.dart';
 import 'auth_layout.dart';
 import 'sign_up_screen.dart';
 
-/// Екран входу. LoginBloc живе лише поки відкритий цей екран.
-class LoginScreen extends StatelessWidget {
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => BlocProvider(
-    create: (context) => LoginBloc(auth: context.read<AuthRepository>(), storage: context.read<LocalStorage>()),
-    child: const _LoginView(),
-  );
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginView extends StatefulWidget {
-  const _LoginView();
-
-  @override
-  State<_LoginView> createState() => _LoginViewState();
-}
-
-class _LoginViewState extends State<_LoginView> {
+class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _remember = false;
+  bool _loading = false;
+  bool _googleLoading = false;
 
   @override
   void dispose() {
@@ -41,51 +32,57 @@ class _LoginViewState extends State<_LoginView> {
     super.dispose();
   }
 
-  void _submit() {
+  bool get _busy => _loading || _googleLoading;
+
+  Future<void> _submit() async {
+    if (_busy) return;
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
-    context.read<LoginBloc>().add(
-      LoginSubmitted(email: _email.text.trim(), password: _password.text, remember: _remember),
-    );
+    final s = S.of(context);
+    setState(() => _loading = true);
+    try {
+      await context.read<AuthModel>().login(_email.text.trim(), _password.text, remember: _remember);
+      if (mounted) showToast(context, s.welcomeBack, kind: ToastKind.success);
+    } on AuthFailure catch (e) {
+      if (mounted) showToast(context, s.authError(e.error), kind: ToastKind.error);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
-  void _forgot() {
+  Future<void> _google() async {
+    if (_busy) return;
+    final s = S.of(context);
+    setState(() => _googleLoading = true);
+    try {
+      await context.read<AuthModel>().loginWithGoogle();
+      if (mounted) showToast(context, s.welcomeBack, kind: ToastKind.success);
+    } on AuthFailure catch (e) {
+      if (mounted) showToast(context, s.authError(e.error), kind: ToastKind.error);
+    } finally {
+      if (mounted) setState(() => _googleLoading = false);
+    }
+  }
+
+  Future<void> _forgot() async {
+    if (_busy) return;
     final s = S.of(context);
     if (validateEmail(_email.text, requiredMsg: '', invalidMsg: '') != null) {
       showToast(context, s.enterEmailFirst, kind: ToastKind.error);
       return;
     }
-    context.read<LoginBloc>().add(PasswordResetRequested(_email.text.trim()));
-  }
-
-  /// Одноразові реакції на зміну стану — повідомлення користувачу.
-  void _onState(BuildContext context, LoginState state) {
-    final s = S.of(context);
-    switch (state) {
-      case LoginSuccess():
-        showToast(context, s.welcomeBack, kind: ToastKind.success);
-      case LoginError(:final error):
-        showToast(context, s.authError(error), kind: ToastKind.error);
-      case PasswordResetSent():
-        showToast(context, s.resetSent, kind: ToastKind.success);
-      case LoginInitial() || LoginLoading():
-        break;
+    try {
+      await context.read<AuthModel>().sendPasswordReset(_email.text.trim());
+      if (mounted) showToast(context, s.resetSent, kind: ToastKind.success);
+    } on AuthFailure catch (e) {
+      if (mounted) showToast(context, s.authError(e.error), kind: ToastKind.error);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<LoginBloc, LoginState>(
-      listener: _onState,
-      builder: (context, state) => _buildForm(context, state),
-    );
-  }
-
-  Widget _buildForm(BuildContext context, LoginState state) {
     final s = S.of(context);
     final p = context.palette;
-    final loading = state is LoginLoading && !state.google;
-    final googleLoading = state is LoginLoading && state.google;
     return AuthLayout(
       children: [
         AuthTitle(title: s.login, subtitle: s.loginSubtitle),
@@ -124,8 +121,8 @@ class _LoginViewState extends State<_LoginView> {
                     validator: (v) => (v == null || v.isEmpty)
                         ? s.required
                         : v.length < 6
-                        ? s.shortPassword
-                        : null,
+                            ? s.shortPassword
+                            : null,
                   ),
                 ),
               ],
@@ -150,18 +147,14 @@ class _LoginViewState extends State<_LoginView> {
         GradientButton(
           label: s.loginButton,
           gradient: AppPalette.authButtonGradient,
-          loading: loading,
+          loading: _loading,
           textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 1.44),
-          onPressed: googleLoading ? null : _submit,
+          onPressed: _googleLoading ? null : _submit,
         ),
         const SizedBox(height: 26),
         OrDivider(s.or),
         const SizedBox(height: 26),
-        GoogleButton(
-          label: s.continueWithGoogle,
-          loading: googleLoading,
-          onPressed: loading ? () {} : () => context.read<LoginBloc>().add(const LoginWithGoogleRequested()),
-        ),
+        GoogleButton(label: s.continueWithGoogle, loading: _googleLoading, onPressed: _loading ? () {} : _google),
         const SizedBox(height: 22),
         AuthSwitchLink(
           text: s.noAccount,

@@ -42,11 +42,7 @@ class AuthLayout extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(height: topSpace),
-                    ...children,
-                    SizedBox(height: bottomSpace),
-                  ],
+                  children: [SizedBox(height: topSpace), ...children, SizedBox(height: bottomSpace)],
                 ),
               ),
             ),
@@ -68,15 +64,9 @@ class AuthTitle extends StatelessWidget {
     final p = context.palette;
     return Column(
       children: [
-        Text(
-          title,
-          style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: p.text),
-        ),
+        Text(title, style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: p.text)),
         const SizedBox(height: 16),
-        Text(
-          subtitle,
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: p.text),
-        ),
+        Text(subtitle, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: p.text)),
       ],
     );
   }
@@ -143,10 +133,7 @@ class AuthSwitchLink extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text(
-              link,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.text),
-            ),
+            child: Text(link, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: p.text)),
           ),
         ),
       ],

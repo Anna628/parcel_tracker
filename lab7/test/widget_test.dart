@@ -2,18 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'bloc_test.dart' show FakeFileStorage;
-
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:parcel_tracker_lab7/main.dart';
 import 'package:parcel_tracker_lab7/models/user.dart';
 import 'package:parcel_tracker_lab7/services/auth_repository.dart';
-import 'package:parcel_tracker_lab7/services/local_storage.dart';
-import 'package:parcel_tracker_lab7/services/parcels_repository.dart';
-import 'package:parcel_tracker_lab7/services/profile_repository.dart';
+import 'package:parcel_tracker_lab7/repositories/file_storage_repository.dart';
+import 'package:parcel_tracker_lab7/repositories/parcels_repository.dart';
+import 'package:parcel_tracker_lab7/repositories/profile_repository.dart';
+import 'package:parcel_tracker_lab7/repositories/tracking_repository.dart';
+import 'package:parcel_tracker_lab7/models/parcel.dart';
+import 'package:parcel_tracker_lab7/state/auth_model.dart';
+import 'package:parcel_tracker_lab7/state/settings_model.dart';
 
 /// Підміна Firebase Auth для тестів: вхід через Google одразу «успішний».
 class FakeAuthRepository implements AuthRepository {
@@ -48,23 +49,31 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> signOut() async => _emit(null);
 
   @override
-  Future<void> updateDisplayName(String name) async =>
-      _emit(AppUser(uid: _current!.uid, fullName: name, email: _current!.email));
-
-  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Застосунок із тестовими залежностями: фейкова авторизація + дані в пам'яті.
-Future<Widget> buildApp() async {
-  final storage = await LocalStorage.create();
-  final auth = FakeAuthRepository();
+/// API перевізника без мережі: відповідає, що номер не знайдено.
+class OfflineTrackingRepository implements TrackingRepository {
+  @override
+  Future<TrackingInfo> track(Carrier carrier, String trackingNumber) async =>
+      throw const TrackingException(TrackingReason.notFound);
+}
+
+/// Застосунок із репозиторіями в пам'яті замість Firebase.
+Future<Widget> buildTestApp() async {
+  final auth = AuthModel(FakeAuthRepository());
+  final settings = SettingsModel();
+  await auth.init();
+  await settings.load();
   return ParcelTrackerApp(
-    storage: storage,
     auth: auth,
-    parcels: InMemoryParcelsRepository(latency: const Duration(milliseconds: 50)),
-    profile: LocalProfileRepository(auth: auth, storage: storage),
-    files: FakeFileStorage(),
+    settings: settings,
+    repositories: AppRepositories(
+      parcels: InMemoryParcelsRepository(),
+      profiles: InMemoryProfileRepository(),
+      files: FakeFileStorageRepository(),
+      tracking: OfflineTrackingRepository(),
+    ),
   );
 }
 
@@ -89,7 +98,7 @@ void main() {
 
   testWidgets('login → parcels → profile', (tester) async {
     phoneScreen(tester);
-    await tester.pumpWidget(await buildApp());
+    await tester.pumpWidget(await buildTestApp());
     await tester.pump();
     expect(find.text('Please login to your account'), findsOneWidget);
 
@@ -110,7 +119,7 @@ void main() {
 
   testWidgets('wrong password shows a readable error and keeps the login screen', (tester) async {
     phoneScreen(tester);
-    await tester.pumpWidget(await buildApp());
+    await tester.pumpWidget(await buildTestApp());
     await tester.pump();
 
     final fields = find.byType(TextFormField);
@@ -126,7 +135,7 @@ void main() {
 
   testWidgets('sign-up form validates name, e-mail and passwords', (tester) async {
     phoneScreen(tester);
-    await tester.pumpWidget(await buildApp());
+    await tester.pumpWidget(await buildTestApp());
     await tester.pump();
     await tester.tap(find.text('Sign up'));
     await tester.pumpAndSettle();

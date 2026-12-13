@@ -1,21 +1,21 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../bloc/auth_bloc.dart';
-import '../bloc/profile_bloc.dart';
-import '../bloc/settings_cubit.dart';
 import '../config/app_config.dart';
-
 import '../l10n/strings.dart';
 import '../services/auth_repository.dart';
 import '../services/monitoring.dart';
+import 'package:provider/provider.dart';
+
+import '../state/auth_model.dart';
+import '../state/profile_model.dart';
+import '../state/settings_model.dart';
 import '../theme/app_palette.dart';
 import '../widgets/common.dart';
 import '../widgets/dialogs.dart';
-import '../services/media_picker.dart';
 import 'change_password_screen.dart';
-import 'edit_profile_screen.dart';
 import 'phone_number_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -25,242 +25,259 @@ class ProfileScreen extends StatelessWidget {
     final s = S.of(context);
     final ok = await showConfirmDialog(context, question: s.logOutQuestion, actionLabel: s.logOutShort);
     if (!ok || !context.mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    context.read<AuthBloc>().add(const AuthLogoutRequested());
+    final messenger = ScaffoldMessenger.of(context);
+    await context.read<AuthModel>().logout();
+    messenger.hideCurrentSnackBar();
   }
 
+  /// Галерея, камера або (якщо фото вже є) видалення. Фото вантажиться у Firebase Storage.
   Future<void> _changePhoto(BuildContext context) async {
     final s = S.of(context);
-    final bloc = context.read<ProfileBloc>();
-    final picker = context.read<MediaPicker>();
-    var presetsChosen = false;
-    final source = await showMediaSourceSheet(
-      context,
-      extra: Builder(
-        builder: (sheet) => ListTile(
-          leading: const Icon(Icons.link_rounded, color: AppPalette.green),
-          title: Text(s.presetOrLink, style: TextStyle(color: sheet.palette.text)),
-          onTap: () {
-            presetsChosen = true;
-            Navigator.of(sheet).pop();
-          },
+    final profile = context.read<ProfileModel>();
+    if (profile.photoUploading) return;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text(s.chooseFromGallery),
+              onTap: () => Navigator.pop(sheet, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: Text(s.takePhoto),
+              onTap: () => Navigator.pop(sheet, 'camera'),
+            ),
+            if (profile.user?.photoUrl != null)
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded, color: AppPalette.dangerSoft),
+                title: Text(s.removePhoto, style: const TextStyle(color: AppPalette.dangerSoft)),
+                onTap: () => Navigator.pop(sheet, 'remove'),
+              ),
+          ],
         ),
       ),
     );
-    if (!context.mounted) return;
-    if (source != null) {
-      // Фото з пристрою → ProfileBloc → Firebase Storage → посилання в Firestore.
-      final path = await picker.pickImage(source);
-      if (path == null || !context.mounted) return;
-      bloc.add(ProfileAvatarPicked(path, source: source.name));
-      return;
+    if (chosen == null) return;
+    try {
+      if (chosen == 'remove') {
+        await profile.removePhoto();
+        if (context.mounted) showToast(context, s.photoRemoved, kind: ToastKind.success);
+      } else if (await profile.changePhoto(camera: chosen == 'camera')) {
+        if (context.mounted) showToast(context, s.photoUpdated, kind: ToastKind.success);
+      }
+    } catch (_) {
+      if (context.mounted) showToast(context, s.saveFailed, kind: ToastKind.error);
     }
-    if (!presetsChosen) return;
-    final picked = await showAvatarPicker(context, current: bloc.state.user?.photoUrl);
-    if (picked == null || !context.mounted) return;
-    bloc.add(
-      ProfilePhotoChanged(
-        picked.isEmpty ? null : picked,
-        source: kPresetAvatars.contains(picked) ? 'preset' : (picked.isEmpty ? 'removed' : 'url'),
-      ),
+  }
+
+  /// Редагування імені — зберігається у профілі користувача у Firestore.
+  Future<void> _editName(BuildContext context, String current) async {
+    final s = S.of(context);
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _NameDialog(initial: current),
     );
+    if (name == null || name.trim().isEmpty || name.trim() == current || !context.mounted) return;
+    try {
+      await context.read<ProfileModel>().updateName(name);
+      if (context.mounted) showToast(context, s.nameUpdated, kind: ToastKind.success);
+    } catch (_) {
+      if (context.mounted) showToast(context, s.saveFailed, kind: ToastKind.error);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
     final p = context.palette;
-    // Consumer-підхід BLoC: перебудовуються лише ті частини, що читають стан.
-    final user = context.select((ProfileBloc b) => b.state.user);
-    final uploadProgress = context.select((ProfileBloc b) => b.state.uploadProgress);
-    final settings = context.watch<SettingsCubit>();
+    // Consumer-стиль: екран перебудовується, коли змінюється профіль або налаштування.
+    final profile = context.watch<ProfileModel>();
+    final state = context.watch<SettingsModel>();
     final config = context.read<AppConfig>();
+    final user = profile.user;
     if (user == null) return const SizedBox.shrink();
+    final photo = user.photoUrl;
 
-    return BlocListener<ProfileBloc, ProfileState>(
-      listenWhen: (prev, next) =>
-          prev.status == ProfileStatus.saving &&
-              next.status != ProfileStatus.saving &&
-              prev.user?.photoUrl != next.user?.photoUrl ||
-          next.status == ProfileStatus.failure && prev.status == ProfileStatus.saving,
-      listener: (context, state) => state.status == ProfileStatus.failure
-          ? showToast(context, s.saveFailed, kind: ToastKind.error)
-          : showToast(context, s.photoUpdated, kind: ToastKind.success),
-      child: Stack(
-        children: [
-          const DecorBox(right: -100, bottom: -141),
-          const DecorBox(left: -188, top: -181, angle: 92.54),
-          SafeArea(
-            bottom: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 140),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Text(
-                      s.profile,
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: p.textStrong),
-                    ),
+    return Stack(
+      children: [
+        const DecorBox(right: -100, bottom: -141),
+        const DecorBox(left: -188, top: -181, angle: 92.54),
+        SafeArea(
+          bottom: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 140),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Text(
+                    s.profile,
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: p.textStrong),
                   ),
-                  const SizedBox(height: 22),
-                  Center(
-                    child: GestureDetector(
-                      onTap: () => _changePhoto(context),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Container(
-                            width: 84,
-                            height: 84,
-                            alignment: Alignment.center,
-                            clipBehavior: Clip.antiAlias,
+                ),
+                const SizedBox(height: 22),
+                Center(
+                  child: GestureDetector(
+                    onTap: () => _changePhoto(context),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          width: 84,
+                          height: 84,
+                          alignment: Alignment.center,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: p.avatarBackground,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppPalette.chipBorder),
+                          ),
+                          child: profile.photoUploading
+                              ? const CircularProgressIndicator(color: AppPalette.green)
+                              : photo == null
+                                  ? _Initials(user.initials, dark: state.darkTheme)
+                                  : photo.startsWith('http')
+                                      ? Image.network(
+                                          photo,
+                                          width: 84,
+                                          height: 84,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) => _Initials(user.initials, dark: state.darkTheme),
+                                        )
+                                      : Image.file(
+                                          File(photo),
+                                          width: 84,
+                                          height: 84,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) => _Initials(user.initials, dark: state.darkTheme),
+                                        ),
+                        ),
+                        Positioned(
+                          right: -2,
+                          bottom: -2,
+                          child: Container(
+                            width: 28,
+                            height: 28,
                             decoration: BoxDecoration(
-                              color: p.avatarBackground,
                               shape: BoxShape.circle,
-                              border: Border.all(color: AppPalette.chipBorder),
+                              gradient: AppPalette.primaryGradient,
+                              border: Border.all(color: p.background, width: 2),
                             ),
-                            child: user.photoUrl == null
-                                ? _Initials(user.initials, dark: settings.state.darkTheme)
-                                : Image.network(
-                                    user.photoUrl!,
-                                    width: 84,
-                                    height: 84,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => _Initials(user.initials, dark: settings.state.darkTheme),
-                                  ),
+                            child: const Icon(Icons.edit_rounded, size: 14, color: Colors.white),
                           ),
-                          Positioned(
-                            right: -2,
-                            bottom: -2,
-                            child: Container(
-                              width: 28,
-                              height: 28,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: AppPalette.primaryGradient,
-                                border: Border.all(color: p.background, width: 2),
-                              ),
-                              child: const Icon(Icons.edit_rounded, size: 14, color: Colors.white),
-                            ),
-                          ),
-                        ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                GestureDetector(
+                  onTap: () => _editName(context, user.fullName),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          user.fullName,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: p.text),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 6),
+                      Icon(Icons.edit_outlined, size: 16, color: p.muted),
+                    ],
                   ),
-                  if (uploadProgress != null) ...[
-                    const SizedBox(height: 10),
-                    Center(
-                      child: SizedBox(
-                        width: 120,
-                        child: LinearProgressIndicator(value: uploadProgress, color: AppPalette.green),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Text(
-                    user.fullName,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: p.text),
+                ),
+                const SizedBox(height: 4),
+                Text(user.email, textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: p.muted)),
+                const SizedBox(height: 34),
+                _SectionTitle(s.account),
+                _SettingsTile(title: s.myPhone, onTap: () => showPhoneDialog(context)),
+                const SizedBox(height: 12),
+                _SettingsTile(
+                  title: s.changePhoneNumber,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const PhoneNumberScreen()),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    user.email,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: p.muted),
-                  ),
-                  const SizedBox(height: 34),
-                  _SectionTitle(s.account),
+                ),
+                const SizedBox(height: 12),
+                _SettingsTile(
+                  title: s.changePassword,
+                  onTap: () => user.hasPassword
+                      ? Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()))
+                      : showToast(context, s.authError(AuthError.noPasswordProvider), kind: ToastKind.info),
+                ),
+                const SizedBox(height: 12),
+                _SectionTitle(s.settings),
+                _SettingsTile(
+                  title: '${s.interfaceLanguage}: ${s.languageName}',
+                  onTap: () => showLanguageDialog(context),
+                ),
+                const SizedBox(height: 12),
+                _SettingsTile(
+                  title: s.statusNotifications,
+                  trailing: AppToggle(value: state.statusNotifications, onChanged: state.setStatusNotifications),
+                  onTap: () => state.setStatusNotifications(!state.statusNotifications),
+                ),
+                const SizedBox(height: 12),
+                _SettingsTile(
+                  title: s.darkTheme,
+                  trailing: AppToggle(value: state.darkTheme, onChanged: state.setDarkTheme),
+                  onTap: () => state.setDarkTheme(!state.darkTheme),
+                ),
+                const SizedBox(height: 12),
+                _SectionTitle(s.aboutApp),
+                _InfoRow(label: s.environment, value: config.label),
+                _InfoRow(label: s.analytics, value: config.enableAnalytics ? s.on : s.off),
+                _InfoRow(label: s.logging, value: config.enableLogging ? s.on : s.off),
+                if (kDebugMode) ...[
+                  const SizedBox(height: 12),
+                  _SectionTitle(s.diagnostics),
                   _SettingsTile(
-                    title: s.editProfile,
-                    onTap: () =>
-                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EditProfileScreen())),
+                    title: s.sendTestError,
+                    onTap: () async {
+                      await CrashReporter.recordTestError();
+                      if (context.mounted) showToast(context, s.testErrorSent, kind: ToastKind.success);
+                    },
                   ),
                   const SizedBox(height: 12),
-                  _SettingsTile(title: s.myPhone, onTap: () => showPhoneDialog(context)),
-                  const SizedBox(height: 12),
-                  _SettingsTile(
-                    title: s.changePhoneNumber,
-                    onTap: () =>
-                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PhoneNumberScreen())),
+                  _SettingsTile(title: s.testCrash, onTap: CrashReporter.testCrash),
+                ],
+                const SizedBox(height: 18),
+                Material(
+                  color: p.surface,
+                  shape: RoundedRectangleBorder(
+                    side: const BorderSide(color: AppPalette.dangerSoft),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  const SizedBox(height: 12),
-                  _SettingsTile(
-                    title: s.changePassword,
-                    onTap: () => user.hasPassword
-                        ? Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()))
-                        : showToast(context, s.authError(AuthError.noPasswordProvider), kind: ToastKind.info),
-                  ),
-                  const SizedBox(height: 12),
-                  _SectionTitle(s.settings),
-                  _SettingsTile(
-                    title: '${s.interfaceLanguage}: ${s.languageName}',
-                    onTap: () => showLanguageDialog(context),
-                  ),
-                  const SizedBox(height: 12),
-                  _SettingsTile(
-                    title: s.statusNotifications,
-                    trailing: AppToggle(
-                      value: settings.state.statusNotifications,
-                      onChanged: settings.setStatusNotifications,
-                    ),
-                    onTap: () => settings.setStatusNotifications(!settings.state.statusNotifications),
-                  ),
-                  const SizedBox(height: 12),
-                  _SettingsTile(
-                    title: s.darkTheme,
-                    trailing: AppToggle(value: settings.state.darkTheme, onChanged: settings.setDarkTheme),
-                    onTap: () => settings.setDarkTheme(!settings.state.darkTheme),
-                  ),
-                  const SizedBox(height: 12),
-                  _SectionTitle(s.aboutApp),
-                  _InfoRow(label: s.environment, value: config.label),
-                  _InfoRow(label: s.analytics, value: config.enableAnalytics ? s.on : s.off),
-                  _InfoRow(label: s.logging, value: config.enableLogging ? s.on : s.off),
-                  if (kDebugMode) ...[
-                    const SizedBox(height: 12),
-                    _SectionTitle(s.diagnostics),
-                    _SettingsTile(
-                      title: s.sendTestError,
-                      onTap: () async {
-                        await CrashReporter.recordTestError();
-                        if (context.mounted) showToast(context, s.testErrorSent, kind: ToastKind.success);
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    _SettingsTile(title: s.testCrash, onTap: CrashReporter.testCrash),
-                  ],
-                  const SizedBox(height: 18),
-                  Material(
-                    color: p.surface,
-                    shape: RoundedRectangleBorder(
-                      side: const BorderSide(color: AppPalette.dangerSoft),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: InkWell(
-                      onTap: () => _logout(context),
-                      borderRadius: BorderRadius.circular(14),
-                      child: SizedBox(
-                        height: 54,
-                        child: Center(
-                          child: Text(
-                            s.logOut,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: AppPalette.dangerSoft,
-                            ),
+                  child: InkWell(
+                    onTap: () => _logout(context),
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(
+                      height: 54,
+                      child: Center(
+                        child: Text(
+                          s.logOut,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppPalette.dangerSoft,
                           ),
                         ),
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -292,12 +309,17 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Text(
-      text,
-      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.5, color: context.palette.hint),
-    ),
-  );
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+            color: context.palette.hint,
+          ),
+        ),
+      );
 }
 
 class _SettingsTile extends StatelessWidget {
@@ -382,11 +404,51 @@ class _Initials extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    text,
-    style: TextStyle(
-      fontSize: 26,
-      fontWeight: FontWeight.w800,
-      color: dark ? AppPalette.chipBorder : AppPalette.greenDark,
-    ),
-  );
+        text,
+        style: TextStyle(
+          fontSize: 26,
+          fontWeight: FontWeight.w800,
+          color: dark ? AppPalette.chipBorder : AppPalette.greenDark,
+        ),
+      );
+}
+
+/// Діалог зміни імені. Контролер живе разом із діалогом і звільняється,
+/// лише коли діалог повністю зник (після анімації закриття).
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({required this.initial});
+
+  final String initial;
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final _controller = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = S.of(context);
+    return AlertDialog(
+      title: Text(s.editName),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.words,
+        decoration: InputDecoration(labelText: s.fullName),
+        onSubmitted: (v) => Navigator.pop(context, v),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
+        TextButton(onPressed: () => Navigator.pop(context, _controller.text), child: Text(s.save)),
+      ],
+    );
+  }
 }

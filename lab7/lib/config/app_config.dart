@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 /// Середовище, у якому працює застосунок.
 enum AppEnvironment { dev, prod }
@@ -53,7 +52,7 @@ class AppConfig {
   final String? flavor;
   final String appName;
 
-  /// Докладний журнал подій і переходів станів BLoC у консолі.
+  /// Докладний журнал змін моделей стану (ChangeNotifier) у консолі.
   final bool enableLogging;
 
   /// Firebase Analytics і Crashlytics (у dev вимкнено, щоб не засмічувати статистику).
@@ -73,25 +72,14 @@ class AppConfig {
       'logging: $enableLogging, analytics: $enableAnalytics, banner: $showEnvBanner)';
 }
 
-/// Журнал BLoC для dev-середовища: кожна подія та зміна стану — у консоль.
-class LoggingBlocObserver extends BlocObserver {
-  const LoggingBlocObserver();
-
-  @override
-  void onEvent(Bloc<dynamic, dynamic> bloc, Object? event) {
-    super.onEvent(bloc, event);
-    debugPrint('[${bloc.runtimeType}] event: ${event.runtimeType}');
+/// Журнал змін стану для dev-середовища: щоразу, коли модель Provider
+/// викликає notifyListeners(), у консоль виводиться її назва та короткий опис.
+T logStateChanges<T extends ChangeNotifier>(T model, {required bool enabled, String Function(T)? describe}) {
+  if (enabled) {
+    model.addListener(() {
+      final details = describe == null ? '' : ': ${describe(model)}';
+      debugPrint('[${model.runtimeType}] changed$details');
+    });
   }
-
-  @override
-  void onChange(BlocBase<dynamic> bloc, Change<dynamic> change) {
-    super.onChange(bloc, change);
-    debugPrint('[${bloc.runtimeType}] ${change.currentState.runtimeType} → ${change.nextState.runtimeType}');
-  }
-
-  @override
-  void onError(BlocBase<dynamic> bloc, Object error, StackTrace stackTrace) {
-    debugPrint('[${bloc.runtimeType}] error: $error');
-    super.onError(bloc, error, stackTrace);
-  }
+  return model;
 }

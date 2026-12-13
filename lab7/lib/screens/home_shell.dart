@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/strings.dart';
 import '../theme/app_palette.dart';
-import 'parcel_form_screen.dart';
+import 'add_parcel_screen.dart';
 import 'parcels_screen.dart';
 import 'profile_screen.dart';
 
@@ -30,7 +30,9 @@ class _HomeShellState extends State<HomeShell> {
               right: 26,
               bottom: 123 + bottomInset,
               child: _AddButton(
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ParcelFormScreen())),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const AddParcelScreen()),
+                ),
               ),
             ),
           Positioned(
@@ -41,7 +43,10 @@ class _HomeShellState extends State<HomeShell> {
               child: _BottomNav(
                 index: _tab,
                 onChanged: (i) => setState(() => _tab = i),
-                items: [(Icons.inventory_2_outlined, s.boxes), (Icons.person_outline_rounded, s.profile)],
+                items: [
+                  (Icons.inventory_2_outlined, s.boxes),
+                  (Icons.person_outline_rounded, s.profile),
+                ],
               ),
             ),
           ),
@@ -88,7 +93,10 @@ class _BottomNav extends StatelessWidget {
     return Container(
       width: 342,
       padding: const EdgeInsets.symmetric(horizontal: 60, vertical: 6),
-      decoration: BoxDecoration(gradient: AppPalette.navGradient, borderRadius: BorderRadius.circular(48)),
+      decoration: BoxDecoration(
+        gradient: AppPalette.navGradient,
+        borderRadius: BorderRadius.circular(48),
+      ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [

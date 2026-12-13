@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -51,7 +49,12 @@ class DecorBox extends StatelessWidget {
             transform: Matrix4.identity()
               ..rotateZ(angle * math.pi / 180)
               ..scaleByDouble(1.0, flipY ? -1.0 : 1.0, 1.0, 1.0),
-            child: Image.asset('assets/images/box.png', width: width, height: height, fit: BoxFit.cover),
+            child: Image.asset(
+              'assets/images/box.png',
+              width: width,
+              height: height,
+              fit: BoxFit.cover,
+            ),
           ),
         ),
       ),
@@ -104,9 +107,13 @@ class GradientButton extends StatelessWidget {
                   )
                 : Text(
                     label,
-                    style:
-                        (textStyle ?? const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 0.12))
-                            .copyWith(color: disabledLook ? p.hint : Colors.white),
+                    style: (textStyle ??
+                            const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.12,
+                            ))
+                        .copyWith(color: disabledLook ? p.hint : Colors.white),
                   ),
           ),
         ),
@@ -155,15 +162,15 @@ class OutlineActionButton extends StatelessWidget {
           ),
           alignment: Alignment.center,
           child: loading
-              ? SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2, color: c))
+              ? SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: c),
+                )
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (icon != null) ...[
-                      IconTheme(
-                        data: IconThemeData(color: c, size: 18),
-                        child: icon!,
-                      ),
+                      IconTheme(data: IconThemeData(color: c, size: 18), child: icon!),
                       const SizedBox(width: 10),
                     ],
                     Text(
@@ -180,7 +187,12 @@ class OutlineActionButton extends StatelessWidget {
 
 /// Поле вводу з підписом над ним, як у макеті.
 class LabeledField extends StatelessWidget {
-  const LabeledField({super.key, required this.label, required this.child, this.labelStyle});
+  const LabeledField({
+    super.key,
+    required this.label,
+    required this.child,
+    this.labelStyle,
+  });
 
   final String label;
   final Widget child;
@@ -248,9 +260,9 @@ class _AppTextFieldState extends State<AppTextField> {
   Widget build(BuildContext context) {
     final p = context.palette;
     OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide(color: c, width: w),
-    );
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: c, width: w),
+        );
     final baseColor = widget.thinBorder ? p.text.withValues(alpha: 0.55) : p.fieldBorder;
     // Лінія 0.5px розмивається нерівно, тому контур завжди 1px.
     const baseWidth = 1.0;
@@ -295,10 +307,7 @@ class _AppTextFieldState extends State<AppTextField> {
             ? null
             : Padding(
                 padding: EdgeInsets.only(left: 14, right: 14, bottom: multiline ? 44 : 0),
-                child: IconTheme(
-                  data: IconThemeData(color: p.text, size: 18),
-                  child: widget.icon!,
-                ),
+                child: IconTheme(data: IconThemeData(color: p.text, size: 18), child: widget.icon!),
               ),
         prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 20),
         // Кнопка «ока» не робить поле пароля вищим за звичайні поля.
@@ -307,7 +316,11 @@ class _AppTextFieldState extends State<AppTextField> {
             ? IconButton(
                 visualDensity: VisualDensity.compact,
                 onPressed: () => setState(() => _hidden = !_hidden),
-                icon: Icon(_hidden ? Icons.visibility : Icons.visibility_off, size: 19, color: p.text),
+                icon: Icon(
+                  _hidden ? Icons.visibility : Icons.visibility_off,
+                  size: 19,
+                  color: p.text,
+                ),
               )
             : null,
         enabledBorder: border(baseColor, baseWidth),
@@ -332,7 +345,10 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: 6),
-      decoration: BoxDecoration(gradient: AppPalette.primaryGradient, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(
+        gradient: AppPalette.primaryGradient,
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: Text(
         label,
         style: TextStyle(fontSize: fontSize, color: Colors.white, letterSpacing: 0.7),
@@ -354,7 +370,9 @@ class CircleBackButton extends StatelessWidget {
     final p = context.palette;
     return Material(
       color: Colors.transparent,
-      shape: CircleBorder(side: BorderSide(color: chevron ? p.hint : p.text.withValues(alpha: 0.2))),
+      shape: CircleBorder(
+        side: BorderSide(color: chevron ? p.hint : p.text.withValues(alpha: 0.2)),
+      ),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: () => Navigator.of(context).maybePop(),
@@ -373,14 +391,11 @@ class CircleBackButton extends StatelessWidget {
 
 /// Шапка з круглою кнопкою «назад» і заголовком по центру.
 class ScreenHeader extends StatelessWidget {
-  const ScreenHeader({super.key, required this.title, this.titleStyle, this.chevron = false, this.trailing});
+  const ScreenHeader({super.key, required this.title, this.titleStyle, this.chevron = false});
 
   final String title;
   final TextStyle? titleStyle;
   final bool chevron;
-
-  /// Кнопка праворуч (наприклад, «Редагувати»).
-  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -389,18 +404,15 @@ class ScreenHeader extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: CircleBackButton(chevron: chevron, size: chevron ? 40 : 44),
-          ),
-          if (trailing != null) Align(alignment: Alignment.centerRight, child: trailing),
+          Align(alignment: Alignment.centerLeft, child: CircleBackButton(chevron: chevron, size: chevron ? 40 : 44)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 52),
             child: Text(
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: titleStyle ?? TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: context.palette.text),
+              style: titleStyle ??
+                  TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: context.palette.text),
             ),
           ),
         ],
@@ -422,13 +434,21 @@ class CarrierLogo extends StatelessWidget {
       return Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: context.palette.greenIconBackground, borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(
+          color: context.palette.greenIconBackground,
+          borderRadius: BorderRadius.circular(8),
+        ),
         child: Icon(Icons.local_shipping_rounded, color: AppPalette.green, size: size * 0.55),
       );
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: Image.asset(asset, width: size, height: size, fit: BoxFit.cover),
+      child: Image.asset(
+        asset,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+      ),
     );
   }
 }
@@ -448,10 +468,7 @@ class OrDivider extends StatelessWidget {
           line,
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Text(
-              label,
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: p.text),
-            ),
+            child: Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: p.text)),
           ),
           line,
         ],
@@ -548,25 +565,4 @@ void showToast(BuildContext context, String message, {ToastKind kind = ToastKind
         ),
       ),
     );
-}
-
-/// Фото посилки: асет-заглушка, локальний файл (ще не завантажений) або download URL зі Storage.
-class ParcelPhoto extends StatelessWidget {
-  const ParcelPhoto(this.path, {super.key, this.fit = BoxFit.cover});
-
-  final String path;
-  final BoxFit fit;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget fallback(BuildContext _, Object _, StackTrace? _) =>
-        Icon(Icons.broken_image_outlined, size: 40, color: context.palette.hint);
-    if (path.startsWith('http')) {
-      return Image.network(path, fit: fit, errorBuilder: fallback);
-    }
-    if (path.startsWith('assets/')) {
-      return Image.asset(path, fit: fit, errorBuilder: fallback);
-    }
-    return Image.file(File(path), fit: fit, errorBuilder: fallback);
-  }
 }

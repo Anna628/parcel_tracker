@@ -33,8 +33,8 @@ class AuthFailure implements Exception {
 /// Уся взаємодія з Firebase Auth зосереджена тут; екрани працюють лише з цим класом.
 class AuthRepository {
   AuthRepository({FirebaseAuth? auth, GoogleSignIn? google})
-    : _auth = auth ?? FirebaseAuth.instance,
-      _google = google ?? GoogleSignIn.instance;
+      : _auth = auth ?? FirebaseAuth.instance,
+        _google = google ?? GoogleSignIn.instance;
 
   final FirebaseAuth _auth;
   final GoogleSignIn _google;
@@ -46,60 +46,60 @@ class AuthRepository {
 
   AppUser? get currentUser => _toAppUser(_auth.currentUser);
 
-  Future<void> signUp({required String name, required String email, required String password}) => _guard(() async {
-    final cred = await _auth.createUserWithEmailAndPassword(email: email, password: password);
-    await cred.user?.updateDisplayName(name);
-    await cred.user?.reload();
-  });
+  Future<void> signUp({required String name, required String email, required String password}) =>
+      _guard(() async {
+        final cred = await _auth.createUserWithEmailAndPassword(email: email, password: password);
+        await cred.user?.updateDisplayName(name);
+        await cred.user?.reload();
+      });
 
   Future<void> signIn({required String email, required String password}) =>
       _guard(() => _auth.signInWithEmailAndPassword(email: email, password: password));
 
   Future<void> signInWithGoogle() => _guard(() async {
-    await (_googleInit ??= _google.initialize());
-    final GoogleSignInAccount account;
-    try {
-      account = await _google.authenticate();
-    } on GoogleSignInException catch (e) {
-      if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) {
-        throw const AuthFailure(AuthError.googleCanceled);
-      }
-      throw AuthFailure(AuthError.unknown, e.description);
-    }
-    final idToken = account.authentication.idToken;
-    // Якщо пошта вже зареєстрована через email/пароль і підтверджена,
-    // Firebase прив'язує Google до того самого акаунту (one account per email).
-    await _auth.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
-  });
+        await (_googleInit ??= _google.initialize());
+        final GoogleSignInAccount account;
+        try {
+          account = await _google.authenticate();
+        } on GoogleSignInException catch (e) {
+          if (e.code == GoogleSignInExceptionCode.canceled ||
+              e.code == GoogleSignInExceptionCode.interrupted) {
+            throw const AuthFailure(AuthError.googleCanceled);
+          }
+          throw AuthFailure(AuthError.unknown, e.description);
+        }
+        final idToken = account.authentication.idToken;
+        // Якщо пошта вже зареєстрована через email/пароль і підтверджена,
+        // Firebase прив'язує Google до того самого акаунту (one account per email).
+        await _auth.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
+      });
 
-  Future<void> sendPasswordReset(String email) => _guard(() => _auth.sendPasswordResetEmail(email: email));
+  Future<void> sendPasswordReset(String email) =>
+      _guard(() => _auth.sendPasswordResetEmail(email: email));
 
   /// Зміна пароля з повторною автентифікацією поточним паролем.
-  Future<void> changePassword({required String currentPassword, required String newPassword}) => _guard(() async {
-    final user = _auth.currentUser;
-    if (user == null) throw const AuthFailure(AuthError.requiresRecentLogin);
-    final hasPassword = user.providerData.any((p) => p.providerId == EmailAuthProvider.PROVIDER_ID);
-    if (!hasPassword) throw const AuthFailure(AuthError.noPasswordProvider);
-    try {
-      await user.reauthenticateWithCredential(
-        EmailAuthProvider.credential(email: user.email!, password: currentPassword),
-      );
-    } on FirebaseAuthException catch (e) {
-      if (_isBadCredential(e.code)) throw const AuthFailure(AuthError.wrongCurrentPassword);
-      rethrow;
-    }
-    await user.updatePassword(newPassword);
-  });
+  Future<void> changePassword({required String currentPassword, required String newPassword}) =>
+      _guard(() async {
+        final user = _auth.currentUser;
+        if (user == null) throw const AuthFailure(AuthError.requiresRecentLogin);
+        final hasPassword = user.providerData.any((p) => p.providerId == EmailAuthProvider.PROVIDER_ID);
+        if (!hasPassword) throw const AuthFailure(AuthError.noPasswordProvider);
+        try {
+          await user.reauthenticateWithCredential(
+            EmailAuthProvider.credential(email: user.email!, password: currentPassword),
+          );
+        } on FirebaseAuthException catch (e) {
+          if (_isBadCredential(e.code)) throw const AuthFailure(AuthError.wrongCurrentPassword);
+          rethrow;
+        }
+        await user.updatePassword(newPassword);
+      });
 
-  Future<void> updatePhotoUrl(String? url) => _guard(() async {
-    await _auth.currentUser?.updatePhotoURL(url);
-    await _auth.currentUser?.reload();
-  });
-
-  Future<void> updateDisplayName(String name) => _guard(() async {
-    await _auth.currentUser?.updateDisplayName(name);
-    await _auth.currentUser?.reload();
-  });
+  /// Прибирає фото з профілю Firebase (наприклад, фото з Google-акаунта).
+  Future<void> clearPhotoUrl() => _guard(() async {
+        await _auth.currentUser?.updatePhotoURL(null);
+        await _auth.currentUser?.reload();
+      });
 
   Future<void> signOut() async {
     try {
@@ -138,20 +138,17 @@ class AuthRepository {
   }
 
   static AuthError _map(String code) => switch (code) {
-    'user-not-found' ||
-    'wrong-password' ||
-    'invalid-credential' ||
-    'invalid-login-credentials' => AuthError.invalidCredentials,
-    'email-already-in-use' ||
-    'account-exists-with-different-credential' ||
-    'credential-already-in-use' => AuthError.emailInUse,
-    'invalid-email' => AuthError.invalidEmail,
-    'weak-password' => AuthError.weakPassword,
-    'user-disabled' => AuthError.userDisabled,
-    'too-many-requests' => AuthError.tooManyRequests,
-    'network-request-failed' => AuthError.network,
-    'requires-recent-login' || 'user-token-expired' => AuthError.requiresRecentLogin,
-    'operation-not-allowed' => AuthError.operationNotAllowed,
-    _ => AuthError.unknown,
-  };
+        'user-not-found' || 'wrong-password' || 'invalid-credential' || 'invalid-login-credentials' =>
+          AuthError.invalidCredentials,
+        'email-already-in-use' || 'account-exists-with-different-credential' || 'credential-already-in-use' =>
+          AuthError.emailInUse,
+        'invalid-email' => AuthError.invalidEmail,
+        'weak-password' => AuthError.weakPassword,
+        'user-disabled' => AuthError.userDisabled,
+        'too-many-requests' => AuthError.tooManyRequests,
+        'network-request-failed' => AuthError.network,
+        'requires-recent-login' || 'user-token-expired' => AuthError.requiresRecentLogin,
+        'operation-not-allowed' => AuthError.operationNotAllowed,
+        _ => AuthError.unknown,
+      };
 }

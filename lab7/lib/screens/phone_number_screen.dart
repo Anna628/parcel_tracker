@@ -2,12 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../l10n/strings.dart';
-import '../bloc/profile_bloc.dart';
-import '../services/device_stubs.dart';
+import '../services/api_stubs.dart';
+import 'package:provider/provider.dart';
+
+import '../state/profile_model.dart';
 import '../theme/app_palette.dart';
 import '../widgets/common.dart';
 
@@ -76,11 +77,11 @@ class _PhoneNumberScreenState extends State<PhoneNumberScreen> {
   Future<void> _confirm() async {
     final s = S.of(context);
     final phoneApi = context.read<PhoneApi>();
-    final profile = context.read<ProfileBloc>();
+    final profile = context.read<ProfileModel>();
     setState(() => _verifying = true);
     try {
       await phoneApi.verify(_sentTo!, _code.text);
-      profile.add(ProfilePhoneChanged(_sentTo!));
+      await profile.updatePhone(_sentTo!);
       if (!mounted) return;
       showToast(context, s.phoneUpdated, kind: ToastKind.success);
       Navigator.of(context).pop();
@@ -97,7 +98,9 @@ class _PhoneNumberScreenState extends State<PhoneNumberScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Theme(
-      data: theme.copyWith(textTheme: theme.textTheme.apply(fontFamily: GoogleFonts.manrope().fontFamily)),
+      data: theme.copyWith(
+        textTheme: theme.textTheme.apply(fontFamily: GoogleFonts.manrope().fontFamily),
+      ),
       child: Builder(builder: _buildBody),
     );
   }
@@ -105,7 +108,7 @@ class _PhoneNumberScreenState extends State<PhoneNumberScreen> {
   Widget _buildBody(BuildContext context) {
     final s = S.of(context);
     final p = context.palette;
-    final current = context.select((ProfileBloc b) => b.state.user?.phone);
+    final current = context.watch<ProfileModel>().user?.phone;
     final codeSent = _sentTo != null;
     final mm = (_secondsLeft ~/ 60).toString().padLeft(2, '0');
     final ss = (_secondsLeft % 60).toString().padLeft(2, '0');
@@ -216,7 +219,8 @@ class _PhoneNumberScreenState extends State<PhoneNumberScreen> {
                             height: 54,
                             radius: 16,
                             loading: _verifying,
-                            textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 0.375),
+                            textStyle:
+                                const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 0.375),
                             onPressed: _code.text.length == 4 ? _confirm : null,
                           ),
                           const SizedBox(height: 9),
@@ -245,12 +249,9 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      text,
-      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: context.palette.text),
-    ),
-  );
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: context.palette.text)),
+      );
 }
 
 class _PhoneBox extends StatelessWidget {
@@ -274,7 +275,10 @@ class _PhoneBox extends StatelessWidget {
           Container(
             width: 32,
             height: 32,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: filled ? p.iconBackground : p.greenIconBackground),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: filled ? p.iconBackground : p.greenIconBackground,
+            ),
             child: Icon(Icons.phone_rounded, size: 15, color: filled ? p.muted : AppPalette.green),
           ),
           const SizedBox(width: 12),
@@ -355,9 +359,6 @@ class _UaPhoneFormatter extends TextInputFormatter {
       buf.write(digits[i]);
     }
     final text = buf.toString();
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
+    return TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
   }
 }

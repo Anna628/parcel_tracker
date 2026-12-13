@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:provider/provider.dart';
 
 import '../l10n/strings.dart';
-import '../bloc/parcels_bloc.dart';
 import '../models/parcel.dart';
+import '../repositories/tracking_repository.dart';
+import '../state/parcels_model.dart';
 import '../theme/app_palette.dart';
 import '../widgets/common.dart';
 import '../widgets/dialogs.dart';
-import 'parcel_form_screen.dart';
+import 'add_parcel_screen.dart';
 
 class ParcelDetailsScreen extends StatefulWidget {
   const ParcelDetailsScreen({super.key, required this.parcelId});
@@ -20,6 +21,35 @@ class ParcelDetailsScreen extends StatefulWidget {
 }
 
 class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
+  bool _deleting = false;
+  bool _refreshing = false;
+
+  /// Оновлення статусу через REST API перевізника (dio).
+  Future<void> _refreshStatus(Parcel parcel) async {
+    final s = S.of(context);
+    setState(() => _refreshing = true);
+    try {
+      await context.read<ParcelsModel>().refreshStatus(parcel);
+      if (mounted) showToast(context, s.statusUpdated, kind: ToastKind.success);
+    } on TrackingException catch (e) {
+      if (!mounted) return;
+      final message = switch (e.reason) {
+        TrackingReason.notFound => s.trackingNotFound,
+        TrackingReason.unsupported => s.trackingUnsupported,
+        TrackingReason.network => s.trackingNetwork,
+      };
+      showToast(context, message, kind: ToastKind.error);
+    } catch (_) {
+      if (mounted) showToast(context, s.saveFailed, kind: ToastKind.error);
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  void _edit(Parcel parcel) => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => AddParcelScreen(parcel: parcel)),
+      );
+
   Future<void> _copy(Parcel parcel) async {
     final s = S.of(context);
     await Clipboard.setData(ClipboardData(text: parcel.trackingNumber));
@@ -35,7 +65,7 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
 
   void _showPhoto(Parcel parcel) {
     final s = S.of(context);
-    final photo = parcel.photoPath;
+    final photo = parcel.photoUrl;
     if (photo == null) {
       showToast(context, s.noPhoto, kind: ToastKind.error);
       return;
@@ -50,8 +80,18 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
               aspectRatio: 1,
               child: Container(
                 color: context.palette.avatarBackground,
-                padding: const EdgeInsets.all(24),
-                child: ParcelPhoto(photo, fit: BoxFit.contain),
+                padding: photo.startsWith('http') ? EdgeInsets.zero : const EdgeInsets.all(24),
+                // Фото з Firebase Storage вантажиться за посиланням; демо-фото — з асетів.
+                child: photo.startsWith('http')
+                    ? Image.network(
+                        photo,
+                        fit: BoxFit.cover,
+                        loadingBuilder: (context, child, progress) => progress == null
+                            ? child
+                            : const Center(child: CircularProgressIndicator(color: AppPalette.green)),
+                        errorBuilder: (_, _, _) => const Center(child: Icon(Icons.broken_image_outlined, size: 40)),
+                      )
+                    : Image.asset(photo, fit: BoxFit.contain),
               ),
             ),
             Positioned(
@@ -72,139 +112,150 @@ class _ParcelDetailsScreenState extends State<ParcelDetailsScreen> {
     final s = S.of(context);
     final confirmed = await showConfirmDialog(context, question: s.deleteQuestion, actionLabel: s.delete);
     if (!confirmed || !mounted) return;
-    context.read<ParcelsBloc>().add(ParcelDeleted(parcel.id));
-  }
-
-  /// Після видалення посилки в ParcelsBloc закриваємо екран деталей.
-  void _onParcelsChanged(BuildContext context, ParcelsState state) {
-    if (state.byId(widget.parcelId) == null && state.status == ParcelsStatus.success) {
-      showToast(context, S.of(context).parcelDeleted, kind: ToastKind.success);
-      Navigator.of(context).pop();
+    setState(() => _deleting = true);
+    final navigator = Navigator.of(context);
+    try {
+      await context.read<ParcelsModel>().delete(parcel);
+      navigator.pop();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      showToast(context, s.saveFailed, kind: ToastKind.error);
     }
   }
-
-  void _edit(Parcel parcel) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ParcelFormScreen(parcel: parcel)));
 
   @override
   Widget build(BuildContext context) {
     final s = S.of(context);
     final p = context.palette;
-    final parcel = context.select((ParcelsBloc b) => b.state.byId(widget.parcelId));
-    final deleting = context.select((ParcelsBloc b) => b.state.deletingId == widget.parcelId);
+    // select: екран перебудовується лише коли змінюється саме ця посилка.
+    final parcel = context.select<ParcelsModel, Parcel?>((m) => m.byId(widget.parcelId));
 
-    return BlocListener<ParcelsBloc, ParcelsState>(
-      listenWhen: (prev, next) => prev.byId(widget.parcelId) != null && next.byId(widget.parcelId) == null,
-      listener: _onParcelsChanged,
-      child: Scaffold(
-        backgroundColor: p.background,
-        body: Stack(
-          children: [
-            const DecorBox(right: -112, bottom: -105),
-            const DecorBox(left: -179, top: -192, angle: -55.28, flipY: true),
-            SafeArea(
-              child: parcel == null
-                  ? const SizedBox.shrink()
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 160),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ScreenHeader(
-                            title: s.parcelDetails,
-                            trailing: IconButton(
-                              tooltip: s.edit,
-                              onPressed: () => _edit(parcel),
-                              icon: Icon(Icons.edit_rounded, color: p.text),
-                            ),
-                          ),
-                          const SizedBox(height: 31),
-                          _SummaryCard(parcel: parcel),
-                          const SizedBox(height: 16),
-                          IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: _InfoTile(
-                                    icon: Icons.calendar_month_rounded,
-                                    label: s.estimatedDelivery,
-                                    value: parcel.estimatedDelivery == null
-                                        ? s.unknown
-                                        : s.date(parcel.estimatedDelivery!),
-                                  ),
+    return Scaffold(
+      backgroundColor: p.background,
+      body: Stack(
+        children: [
+          const DecorBox(right: -112, bottom: -105),
+          const DecorBox(left: -179, top: -192, angle: -55.28, flipY: true),
+          SafeArea(
+            child: parcel == null
+                ? const SizedBox.shrink()
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 160),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ScreenHeader(title: s.parcelDetails),
+                        const SizedBox(height: 31),
+                        _SummaryCard(parcel: parcel),
+                        const SizedBox(height: 16),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _InfoTile(
+                                  icon: Icons.calendar_month_rounded,
+                                  label: s.estimatedDelivery,
+                                  value: parcel.estimatedDelivery == null
+                                      ? s.unknown
+                                      : s.date(parcel.estimatedDelivery!),
                                 ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _InfoTile(
-                                    icon: Icons.location_on_rounded,
-                                    label: s.fromTo,
-                                    value: parcel.from == null || parcel.to == null
-                                        ? s.unknown
-                                        : '${parcel.from} → ${parcel.to}',
-                                  ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _InfoTile(
+                                  icon: Icons.location_on_rounded,
+                                  label: s.fromTo,
+                                  value: parcel.from == null || parcel.to == null
+                                      ? s.unknown
+                                      : '${parcel.from} → ${parcel.to}',
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 17),
-                          Text(
-                            s.deliveryStatus,
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: p.text),
-                          ),
-                          const SizedBox(height: 14),
-                          _StatusStepper(
-                            current: parcel.status,
-                            labels: [for (final st in ParcelStatus.values) s.status(st)],
-                          ),
-                          if (parcel.notes != null) ...[
-                            const SizedBox(height: 20),
-                            _InfoTile(icon: Icons.sticky_note_2_outlined, label: s.notesTitle, value: parcel.notes!),
-                          ],
-                          const SizedBox(height: 36),
-                          IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  child: _ActionTile(
-                                    icon: Icons.copy_rounded,
-                                    label: s.copyTracking,
-                                    onTap: () => _copy(parcel),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: _ActionTile(
-                                    icon: Icons.share_rounded,
-                                    label: s.share,
-                                    onTap: () => _share(parcel),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 17),
-                          OutlineActionButton(
-                            label: s.checkOutPhoto,
-                            icon: const Icon(Icons.crop_free_rounded),
-                            height: 59,
-                            onPressed: () => _showPhoto(parcel),
-                          ),
-                          const SizedBox(height: 12),
-                          OutlineActionButton(
-                            label: s.deleteParcel,
-                            icon: const Icon(Icons.delete_rounded),
-                            color: AppPalette.danger,
-                            loading: deleting,
-                            onPressed: () => _delete(parcel),
-                          ),
+                        ),
+                        const SizedBox(height: 17),
+                        Text(
+                          s.deliveryStatus,
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: p.text),
+                        ),
+                        const SizedBox(height: 14),
+                        _StatusStepper(
+                          current: parcel.status,
+                          labels: [for (final st in ParcelStatus.values) s.status(st)],
+                        ),
+                        if (parcel.notes != null) ...[
+                          const SizedBox(height: 20),
+                          _InfoTile(icon: Icons.sticky_note_2_outlined, label: s.notesTitle, value: parcel.notes!),
                         ],
-                      ),
+                        const SizedBox(height: 36),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _ActionTile(
+                                  icon: Icons.copy_rounded,
+                                  label: s.copyTracking,
+                                  onTap: () => _copy(parcel),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _ActionTile(
+                                  icon: Icons.share_rounded,
+                                  label: s.share,
+                                  onTap: () => _share(parcel),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _ActionTile(
+                                  icon: Icons.edit_rounded,
+                                  label: s.editParcel,
+                                  onTap: () => _edit(parcel),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _ActionTile(
+                                  icon: Icons.sync_rounded,
+                                  label: s.refreshStatus,
+                                  loading: _refreshing,
+                                  onTap: _refreshing ? null : () => _refreshStatus(parcel),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 17),
+                        OutlineActionButton(
+                          label: s.checkOutPhoto,
+                          icon: const Icon(Icons.crop_free_rounded),
+                          height: 59,
+                          onPressed: () => _showPhoto(parcel),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlineActionButton(
+                          label: s.deleteParcel,
+                          icon: const Icon(Icons.delete_rounded),
+                          color: AppPalette.danger,
+                          loading: _deleting,
+                          onPressed: () => _delete(parcel),
+                        ),
+                      ],
                     ),
-            ),
-          ],
-        ),
+                  ),
+          ),
+        ],
       ),
     );
   }
@@ -288,16 +339,11 @@ class _InfoTile extends StatelessWidget {
             children: [
               Icon(icon, size: 14, color: AppPalette.green),
               const SizedBox(width: 8),
-              Flexible(
-                child: Text(label, style: TextStyle(fontSize: 11, color: p.muted)),
-              ),
+              Flexible(child: Text(label, style: TextStyle(fontSize: 11, color: p.muted))),
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            value,
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.text),
-          ),
+          Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: p.text)),
         ],
       ),
     );
@@ -305,11 +351,12 @@ class _InfoTile extends StatelessWidget {
 }
 
 class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.icon, required this.label, required this.onTap});
+  const _ActionTile({required this.icon, required this.label, required this.onTap, this.loading = false});
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -329,7 +376,14 @@ class _ActionTile extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
-                Icon(icon, size: 16, color: p.text),
+                if (loading)
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: AppPalette.green),
+                  )
+                else
+                  Icon(icon, size: 16, color: p.text),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(

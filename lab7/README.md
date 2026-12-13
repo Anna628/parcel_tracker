@@ -1,6 +1,7 @@
 # ParcelTrack — лабораторна робота №7
 
-Окрема програма, що продовжує лабораторну №6 (папки `../lab5` і `../lab6` не змінюються).
+Окрема програма: копія застосунку ParcelTrack з лабораторних №5–6 (Provider, Firestore, Storage,
+API Нової Пошти; гілка `labs-5-6`), до якої додано середовища dev/prod і CI/CD.
 
 **Тема:** налаштування середовищ та CI/CD для тестування та розгортання застосунку.
 
@@ -13,7 +14,7 @@
 | versionName | `1.0.0-dev` | `1.0.0` |
 | Конфігураційний файл | `env/dev.json` | `env/prod.json` |
 | Стрічка «DEV» у куті екрана | так | ні |
-| Журнал подій BLoC у консолі | так | ні |
+| Журнал змін моделей стану (Provider) у консолі | так | ні |
 | Firebase Analytics та Crashlytics | вимкнено | увімкнено |
 
 - Android Product Flavors — у [android/app/build.gradle.kts](android/app/build.gradle.kts).

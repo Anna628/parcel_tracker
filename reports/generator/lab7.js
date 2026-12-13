@@ -21,9 +21,9 @@ const children = [
   ...titlePage({
     labNo: 7,
     topic: 'Налаштування середовищ та CI/CD для тестування та розгортання застосунку',
-    student: 'Лук’яненко Анна',
-    group: 'ПЗ-___',
-    teacher: 'Угриновський Б.',
+    student: 'Лук’яненко А. Є.',
+    group: 'ПЗ-33',
+    teacher: 'Угриновський Б. В.',
   }),
 
   rich('**Тема.** Налаштування середовищ та CI/CD для тестування та розгортання застосунку.'),
@@ -34,11 +34,11 @@ const children = [
   li('Налаштувати CI/CD для автоматичного збирання застосунку для Android з доставкою через Firebase App Distribution. Workflow має отримувати вихідний код, встановлювати залежності, виконувати flutter analyze і flutter test та збирати застосунок з однією з конфігурацій без ручного редагування коду.', { numbered: 1 }),
 
   h('ОТРИМАНІ РЕЗУЛЬТАТИ'),
-  p('Роботу виконано як окрему програму в папці lab7/ репозиторію на основі застосунку ParcelTrack з лабораторної №6 (папки lab5/ і lab6/ лишилися без змін). Цільова платформа – Android, CI/CD-платформа – GitHub Actions, доставка – Firebase App Distribution.'),
+  p('Роботу виконано в застосунку ParcelTrack із лабораторних №5–6 (менеджер стану Provider, Cloud Firestore, Cloud Storage, REST API Нової Пошти). Для лабораторної №7 застосунок скопійовано в окрему папку lab7/ того самого Git-репозиторію, тож попередні роботи лишилися без змін. Цільова платформа – Android, CI/CD-платформа – GitHub Actions, доставка – Firebase App Distribution.'),
 
   // ---------- 1 ----------
   h2('Завдання 1. Конфігурації dev та prod'),
-  p('Використано обидва механізми, описані в методичних вказівках. Android Product Flavors задають платформні параметри збирання: назву застосунку в лаунчері та суфікс версії. Конфігураційні файли env/dev.json та env/prod.json, що передаються параметром --dart-define-from-file, задають параметри для Dart-коду: назву, журнал налагодження, аналітику та стрічку середовища. Обидві конфігурації працюють з одним Firebase-проєктом, як дозволяє завдання.'),
+  p('Використано обидва механізми, описані в методичних вказівках. Android Product Flavors задають платформні параметри збирання: назву застосунку в лаунчері та суфікс версії. Конфігураційні файли env/dev.json та env/prod.json, що передаються параметром --dart-define-from-file, задають параметри для Dart-коду: назву, журнал змін стану, аналітику та стрічку середовища. Обидві конфігурації працюють з одним Firebase-проєктом, як дозволяє завдання.'),
   caption('Таблиця 1 – Відмінності між конфігураціями', { align: 'left', keepNext: true }),
   table(['Параметр', 'dev', 'prod'], [
     ['Android flavor (--flavor)', 'dev', 'prod'],
@@ -46,7 +46,7 @@ const children = [
     ['versionName', '1.0.0-dev', '1.0.0'],
     ['Конфігураційний файл', 'env/dev.json', 'env/prod.json'],
     ['APP_ENV', 'dev', 'prod'],
-    ['ENABLE_LOGGING (журнал подій BLoC)', 'true', 'false'],
+    ['ENABLE_LOGGING (журнал змін моделей Provider)', 'true', 'false'],
     ['ENABLE_ANALYTICS (Analytics, Crashlytics)', 'false', 'true'],
     ['SHOW_ENV_BANNER (стрічка «DEV»)', 'true', 'false'],
   ], [0.46, 0.27, 0.27]),
@@ -56,8 +56,13 @@ const children = [
   ...L_('Конфігураційний файл середовища prod (env/prod.json)', read(f('env/prod.json'))),
   p('Клас AppConfig читає параметри за допомогою String.fromEnvironment та bool.fromEnvironment. Якщо env-файл не передано, середовище визначається за flavor (константа appFlavor), а за відсутності flavor – prod, щоб випадкова збірка без параметрів не вмикала налагоджувальних функцій.', { before: 120 }),
   ...L_('Конфігурація середовища (lib/config/app_config.dart, фрагмент)', slice(f('lib/config/app_config.dart'), /^\/\/\/ Середовище, у якому/, /^  bool get isDev/)),
+  ...L_('Журнал змін моделей стану Provider у dev (lib/config/app_config.dart, фрагмент)', slice(f('lib/config/app_config.dart'), /^\/\/\/ Журнал змін стану/, /^}$/)),
   ...L_('Застосування конфігурації під час запуску (lib/main.dart, фрагменти)', [
     slice(f('lib/main.dart'), /Лабораторна №7: параметри середовища/, /setCrashlyticsCollectionEnabled/),
+    '  ...',
+    slice(f('lib/main.dart'), /final auth = logStateChanges\(/, /^  \);$/),
+    '  ...',
+    slice(f('lib/main.dart'), /Provider<AppConfig>.value/, /Provider<AppConfig>.value/),
     '  ...',
     slice(f('lib/main.dart'), /builder: \(context, child\) \{/, /return app;/),
   ].join('\n')),
@@ -83,7 +88,7 @@ const children = [
     { file: shot('dev_3_profile'), caption: 'Профіль у dev: аналітику вимкнено, журнал увімкнено' },
     { file: shot('prod_3_profile'), caption: 'Профіль у prod: аналітику ввімкнено' },
   ]),
-  p('Автоматичні тести конфігурації (test/app_config_test.dart) та всі тести застосунку проходять з обома env-файлами: flutter test --dart-define-from-file=env/dev.json і з env/prod.json – по 8 тестів.'),
+  p('Автоматичні тести конфігурації (test/app_config_test.dart) та всі тести застосунку проходять з обома env-файлами: flutter test --dart-define-from-file=env/dev.json і з env/prod.json – по 12 тестів.'),
 
   // ---------- 2 ----------
   h2('Завдання 2. CI/CD у GitHub Actions'),
@@ -109,7 +114,7 @@ const children = [
   ...todo('Firebase Console → App Distribution: реліз 1.0.0-dev від GitHub Actions'),
 
   h('ВИСНОВКИ'),
-  p('У ході лабораторної роботи застосунок ParcelTrack налаштовано для роботи у двох середовищах. Android Product Flavors dev і prod відрізняють збірки на рівні платформи (назва застосунку, суфікс версії), а конфігураційні файли env/dev.json і env/prod.json, передані через --dart-define-from-file, керують поведінкою Dart-коду: у dev увімкнено журнал подій BLoC і стрічку середовища та вимкнено Firebase Analytics і Crashlytics, щоб тестові запуски не впливали на статистику. Перемикання між середовищами виконується лише параметрами команд Flutter, що підтверджено запуском обох конфігурацій на емуляторі та автоматичними тестами.'),
+  p('У ході лабораторної роботи застосунок ParcelTrack налаштовано для роботи у двох середовищах. Android Product Flavors dev і prod відрізняють збірки на рівні платформи (назва застосунку, суфікс версії), а конфігураційні файли env/dev.json і env/prod.json, передані через --dart-define-from-file, керують поведінкою Dart-коду: у dev увімкнено журнал змін моделей стану Provider і стрічку середовища та вимкнено Firebase Analytics і Crashlytics, щоб тестові запуски не впливали на статистику. Перемикання між середовищами виконується лише параметрами команд Flutter, що підтверджено запуском обох конфігурацій на емуляторі та автоматичними тестами.'),
   p('Налаштовано CI/CD у GitHub Actions: після кожної зміни застосунку workflow отримує код, встановлює Flutter і залежності, виконує статичний аналіз і тести, збирає release-APK у конфігурації dev, зберігає його як артефакт і доставляє тестувальникам через Firebase App Distribution. Облікові дані для доставки зберігаються в GitHub Secrets, а не в репозиторії. Також створено скрипт run_emulator.ps1, який одним викликом запускає емулятор і застосунок з потрібною конфігурацією.'),
 ];
 

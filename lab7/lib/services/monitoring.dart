@@ -44,11 +44,11 @@ class CrashReporter {
 
   /// Нефатальна помилка — з'являється у звіті без падіння застосунку.
   static Future<void> recordTestError() => _c.recordError(
-    StateError('Test non-fatal error from ParcelTrack'),
-    StackTrace.current,
-    reason: 'Тестова помилка з екрана профілю',
-    fatal: false,
-  );
+        StateError('Test non-fatal error from ParcelTrack'),
+        StackTrace.current,
+        reason: 'Тестова помилка з екрана профілю',
+        fatal: false,
+      );
 
   /// Фатальна помилка — застосунок закривається, звіт надсилається при наступному запуску.
   static void testCrash() => _c.crash();
