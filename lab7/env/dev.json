@@ -1,0 +1,7 @@
+{
+  "APP_ENV": "dev",
+  "APP_NAME": "ParcelTrack Dev",
+  "ENABLE_LOGGING": true,
+  "ENABLE_ANALYTICS": false,
+  "SHOW_ENV_BANNER": true
+}

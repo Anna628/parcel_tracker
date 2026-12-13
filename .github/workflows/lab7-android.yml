@@ -1,0 +1,141 @@
+# CI/CD для лабораторної №7: перевірка, збирання Android APK і доставка
+# тестувальникам через Firebase App Distribution.
+#
+# Запуск:
+#   - автоматично — push або pull request зі змінами в lab7/ (конфігурація dev);
+#   - вручну — вкладка Actions → «Lab 7 · Android CI/CD» → Run workflow (dev або prod).
+#
+# Потрібні налаштування репозиторію (Settings → Secrets and variables → Actions):
+#   secret   FIREBASE_SERVICE_ACCOUNT  — JSON-ключ сервісного акаунта з роллю
+#                                        «Firebase App Distribution Admin»;
+#   variable FIREBASE_TESTER_GROUPS    — (необов'язково) групи тестувальників, напр. «qa».
+# Без секрету workflow збирає APK і зберігає його як артефакт, а крок доставки пропускає.
+name: Lab 7 · Android CI/CD
+
+on:
+  push:
+    paths:
+      - 'lab7/**'
+      - '.github/workflows/lab7-android.yml'
+  pull_request:
+    paths:
+      - 'lab7/**'
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: 'Конфігурація застосунку'
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+concurrency:
+  group: lab7-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.5'
+  # Для push / pull request — dev; для ручного запуску — обране значення.
+  FLAVOR: ${{ inputs.flavor || 'dev' }}
+  # Ідентифікатор Android-програми у Firebase (не секрет: є в google-services.json).
+  FIREBASE_APP_ID: '1:474081866202:android:03571cc97662ef077ed0e3'
+
+defaults:
+  run:
+    working-directory: lab7
+
+jobs:
+  build:
+    name: Analyze, test, build (${{ inputs.flavor || 'dev' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      apk-name: ${{ steps.apk.outputs.name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Validate flavor
+        run: |
+          case "$FLAVOR" in dev|prod) echo "Конфігурація: $FLAVOR" ;; *) echo "Невідомий flavor: $FLAVOR"; exit 1 ;; esac
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Unit and widget tests
+        run: flutter test "--dart-define-from-file=env/$FLAVOR.json"
+
+      - name: Build APK (${{ env.FLAVOR }})
+        run: >
+          flutter build apk --release
+          --flavor "$FLAVOR"
+          "--dart-define-from-file=env/$FLAVOR.json"
+          "--build-number=$GITHUB_RUN_NUMBER"
+
+      - name: Locate APK
+        id: apk
+        run: |
+          name="parceltrack-${FLAVOR}-${GITHUB_RUN_NUMBER}.apk"
+          cp "build/app/outputs/flutter-apk/app-${FLAVOR}-release.apk" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          ls -lh "$name"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: lab7/${{ steps.apk.outputs.name }}
+          retention-days: 14
+
+  distribute:
+    name: Firebase App Distribution
+    needs: build
+    runs-on: ubuntu-latest
+    # Доставка — лише для push у гілку або ручного запуску, не для pull request.
+    if: github.event_name != 'pull_request'
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - name: Check credentials
+        id: creds
+        working-directory: .
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::warning::Секрет FIREBASE_SERVICE_ACCOUNT не задано — доставку пропущено, APK доступний в артефактах."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download artifact
+        if: steps.creds.outputs.ok == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.apk-name }}
+
+      - name: Upload to Firebase App Distribution
+        if: steps.creds.outputs.ok == 'true'
+        uses: wzieba/Firebase-Distribution-Github-Action@v1
+        with:
+          appId: ${{ env.FIREBASE_APP_ID }}
+          serviceCredentialsFileContent: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          groups: ${{ vars.FIREBASE_TESTER_GROUPS || 'testers' }}
+          file: ${{ needs.build.outputs.apk-name }}
+          releaseNotes: |
+            ParcelTrack ${{ env.FLAVOR }} · build ${{ github.run_number }}
+            ${{ github.sha }} (${{ github.ref_name }})
