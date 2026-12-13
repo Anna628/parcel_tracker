@@ -52,10 +52,10 @@ jobs:
       apk-name: ${{ steps.apk.outputs.name }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -96,7 +96,7 @@ jobs:
           ls -lh "$name"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.apk.outputs.name }}
           path: lab7/${{ steps.apk.outputs.name }}
@@ -124,7 +124,7 @@ jobs:
 
       - name: Download artifact
         if: steps.creds.outputs.ok == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build.outputs.apk-name }}
 
