@@ -56,3 +56,9 @@ Workflow: [`.github/workflows/lab7-android.yml`](../.github/workflows/lab7-andro
 Запускається на push / pull request зі змінами в `lab7/` (конфігурація dev) або вручну
 з вибором dev / prod. Для доставки потрібен секрет `FIREBASE_SERVICE_ACCOUNT`
 (JSON-ключ сервісного акаунта з роллю «Firebase App Distribution Admin»).
+
+### Налаштування доставки
+
+- Google Cloud: сервісний акаунт `github-app-distribution` з роллю «Firebase App Distribution Admin».
+- GitHub → Settings → Secrets and variables → Actions: секрет `FIREBASE_SERVICE_ACCOUNT` (JSON-ключ цього акаунта).
+- Firebase Console → App Distribution: група тестувальників `testers`.
